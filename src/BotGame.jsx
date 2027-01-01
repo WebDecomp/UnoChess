@@ -207,7 +207,10 @@ export default function BotGame({ displayName, onExit }) {
   return <section className="bot-mode">
     <div className="bot-heading"><div><span className="eyebrow">SOLO PRACTICE</span><h2>Play vs Bot</h2><p className="muted-note">You: {displayName} · Opponent: UnoChess Bot</p></div><button className="quiet-button" onClick={onExit}>Back to lobby</button></div>
     <div className="bot-layout"><div className="board-panel"><div className="panel-heading"><h2>Chessboard</h2><span className="turn-pill">{active === "human" ? "YOUR TURN" : "BOT TURN"} · {humanColor === "w" ? "WHITE" : "BLACK"} CONTROL</span></div>
-      <div className="board-frame"><div className="rank-labels">{[8,7,6,5,4,3,2,1].map(n => <span key={n}>{n}</span>)}</div><div className="chessboard">{board.map((row, ri) => row.map((piece, ci) => {
+      <div className="board-frame"><div className="rank-labels">{[8,7,6,5,4,3,2,1].map(n => <span key={n}>{n}</span>)}</div><div className="chessboard">{Array.from({ length: 8 }, (_, displayRi) => Array.from({ length: 8 }, (_, displayCi) => {
+        const ri = humanColor === "b" ? 7 - displayRi : displayRi;
+        const ci = humanColor === "b" ? 7 - displayCi : displayCi;
+        const piece = board[ri][ci];
         const square = `${"abcdefgh"[ci]}${8-ri}`;
         const isTarget = targets.includes(square);
         const canRemove = removeMode && piece && piece.color === botColor && piece.type !== "k";
@@ -216,8 +219,8 @@ export default function BotGame({ displayName, onExit }) {
           {piece && <img className="piece-svg" src={`${import.meta.env.BASE_URL}pieces/${piece.color}${piece.type.toUpperCase()}.svg`} alt="" draggable={!!canDrag} onDragStart={event => onDragStart(event, square)} />}
           {isTarget && <span className={piece ? "legal-capture" : "target-dot"} />}
           {canRemove && <span className="remove-mark">×</span>}
-          {ci === 0 && <span className="square-coord rank">{8-ri}</span>}
-          {ri === 7 && <span className="square-coord file">{"abcdefgh"[ci]}</span>}
+          {displayCi === 0 && <span className="square-coord rank">{humanColor === "b" ? displayRi + 1 : 8-displayRi}</span>}
+          {displayRi === 7 && <span className="square-coord file">{"abcdefgh"[displayCi]}</span>}
         </button>;
       }))}</div></div>
     </div><aside className="side-card bot-status"><span className="eyebrow">TURN CARD</span><div className={`drawn-card ${card?.type || ""}`}><span>{card?.name || (active === "bot" ? "BOT THINKING" : "DRAWING…")}</span><small>{card?.type === "number" ? `${movesLeft} move(s) left` : card?.type === "remove" ? `Remove ${removeLeft} piece(s), then move` : card?.type === "reverse" ? "Swap colors · no move" : `Shuffled deck · ${deckCount} left`}</small></div><p className="muted-note">{winner ? winner === "human" ? "You won the match!" : winner === "bot" ? "The bot won this match." : "The match ended in a draw." : notice}</p>{removeMode && <p className="muted-note">Highlighted opposing pieces can be removed. Kings are protected.</p>}{winner && <button className="primary-button" onClick={restart}>PLAY AGAIN</button>}</aside></div>
