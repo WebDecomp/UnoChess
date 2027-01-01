@@ -95,14 +95,19 @@ function App() {
     }
     setBusy(true);
     try {
-      const { data, error } = await supabase.from("game_rooms")
-        .select("invite_code,status")
-        .eq("invite_code", roomInput.trim().toUpperCase())
-        .maybeSingle();
+      const { data: sessionData } = await supabase.auth.getUser();
+      if (!sessionData.user) {
+        const { error: signInError } = await supabase.auth.signInAnonymously();
+        if (signInError) throw signInError;
+      }
+      const { data, error } = await supabase.rpc("join_game_room", {
+        p_invite_code: roomInput.trim().toUpperCase(),
+      });
       if (error) throw error;
-      if (!data) throw new Error("Room not found. Check the code and try again.");
-      setRoomCode(data.invite_code);
-      setNotice(`Found room ${data.invite_code}. Player seating and live move sync are the next multiplayer layer.`);
+      const joined = Array.isArray(data) ? data[0] : data;
+      if (!joined) throw new Error("Room not found, already full, or no longer waiting.");
+      setRoomCode(joined.invite_code);
+      setNotice(`Joined room ${joined.invite_code}. Live move syncing is the next multiplayer layer.`);
     } catch (error) {
       setNotice(error.message || "Could not join that room.");
     } finally {
