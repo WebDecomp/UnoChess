@@ -18,51 +18,51 @@ function makeDeck() {
   for (let i=0;i<4;i++) deck.push({id:uid(),color:"wild",name:"WILD"},{id:uid(),color:"wild",name:"WILD DRAW FOUR"});
   return deck.sort(() => Math.random() - .5);
 }
-function drawCards(state, player, count=1) {
+function drawCards(state, hand, count=1) {
   const next = structuredClone(state);
+  const nextHand = [...hand];
   for (let i=0;i<count;i++) {
-    if (!next.deck.length) {
+    if (!next.deck.length && next.discard.length > 1) {
       const top = next.discard.pop();
       next.deck = next.discard.splice(0).sort(() => Math.random() - .5);
       next.discard = top ? [top] : [];
     }
     const card = next.deck.pop();
-    if (card) next.players[player].hand.push(card);
+    if (card) nextHand.push(card);
   }
-  return next;
+  return {state:next,hand:nextHand};
 }
-function freshState(hostId) {
+function freshState() {
   const deck = makeDeck();
-  const players = {[hostId]:{hand:[]}};
-  for (let i=0;i<7;i++) players[hostId].hand.push(deck.pop());
+  const hand = [];
+  for (let i=0;i<7;i++) hand.push(deck.pop());
   const first = deck.pop();
-  return {fen:new Chess().fen(),deck,discard:[first],activeColor:first.color,activeSymbol:first.name,players,winner:null,lastMove:null,log:["Game created. White moves first."]};
+  return {state:{fen:new Chess().fen(),deck,discard:[first],activeColor:first.color,activeSymbol:first.name,winner:null,lastMove:null,log:["Game created. White moves first."]},hand};
 }
 function cardPlayable(card, state) {
   return card.color === "wild" || card.color === state.activeColor || card.name === state.activeSymbol;
 }
-function applyCard(state, playerId, cardId, opponentId, chosenColor) {
+function applyCard(state, hand, cardId, chosenColor) {
   const next = structuredClone(state);
-  const hand = next.players[playerId].hand;
-  const index = hand.findIndex(c => c.id === cardId);
+  const nextHand = [...hand];
+  const index = nextHand.findIndex(c => c.id === cardId);
   if (index < 0) throw new Error("That card is not in your hand.");
-  const card = hand[index];
+  const card = nextHand[index];
   if (!cardPlayable(card,next)) throw new Error("Play a card that matches the color or symbol, or use a Wild.");
-  hand.splice(index,1);
+  nextHand.splice(index,1);
   next.discard.push(card);
   next.activeColor = card.color === "wild" ? chosenColor : card.color;
   next.activeSymbol = card.name;
-  let skip = false;
-  if (card.name === "SKIP" || card.name === "REVERSE") skip = true;
-  if (card.name === "DRAW TWO") { const drawn=drawCards(next,opponentId,2); Object.assign(next,drawn); skip=true; }
-  if (card.name === "WILD DRAW FOUR") { const drawn=drawCards(next,opponentId,4); Object.assign(next,drawn); skip=true; }
-  if (!hand.length) next.winner = playerId;
+  const skip = ["SKIP","REVERSE","DRAW TWO","WILD DRAW FOUR"].includes(card.name);
+  const drawOpponent = card.name === "DRAW TWO" ? 2 : card.name === "WILD DRAW FOUR" ? 4 : 0;
+  if (!nextHand.length) next.winner = true;
   next.log.unshift(`${card.name} played · ${card.color === "wild" ? chosenColor : card.color}`);
-  return {state:next,skip};
+  return {state:next,hand:nextHand,skip,drawOpponent};
 }
 function App() {
   const [game,setGame] = useState(() => new Chess());
   const [gameData,setGameData] = useState(null);
+  const [myHand,setMyHand] = useState([]);
   const [room,setRoom] = useState(null);
   const [user,setUser] = useState(null);
   const [selected,setSelected] = useState(null);
@@ -78,7 +78,7 @@ function App() {
   const targets = useMemo(()=>selected ? game.moves({square:selected,verbose:true}).map(m=>m.to) : [],[game,selected]);
   const opponentId = room && user ? (room.host_id === user.id ? room.guest_id : room.host_id) : null;
   const myTurn = !!room && room.turn_user_id === user?.id && room.status === "active";
-  const myHand = gameData && user ? gameData.players?.[user.id]?.hand || [] : [];
+  
   const topCard = gameData?.discard?.at(-1);
 
   useEffect(()=>{
@@ -89,16 +89,19 @@ function App() {
   },[]);
 
   useEffect(()=>{
-    if (!room?.id || !supabase) return;
+    if (!room?.id || !supabase || !user) return;
     const channel=supabase.channel(`unochess-${room.id}`)
       .on("postgres_changes",{event:"UPDATE",schema:"public",table:"game_rooms",filter:`id=eq.${room.id}`},payload=>{
         setRoom(payload.new);
         setGameData(payload.new.game_data);
         setGame(new Chess(payload.new.game_data.fen));
         setSelected(null); setSelectedCard(null);
+      })
+      .on("postgres_changes",{event:"UPDATE",schema:"public",table:"game_hands",filter:`room_id=eq.${room.id}`},payload=>{
+        if(payload.new.player_id===user.id) setMyHand(payload.new.hand || []);
       }).subscribe(status=>setChannelStatus(status==="SUBSCRIBED"?"live":"connecting"));
     return ()=>{supabase.removeChannel(channel);setChannelStatus("offline");};
-  },[room?.id]);
+  },[room?.id,user?.id]);
 
   async function ensureUser() {
     if (!supabase) throw new Error("Supabase is not configured. Set the environment variables first.");
@@ -116,11 +119,11 @@ function App() {
     try {
       const player=await ensureUser();
       const code=uid();
-      const initial=freshState(player.id);
-      const {data,error}=await supabase.rpc("create_game_room",{p_invite_code:code,p_game_data:initial});
+      const initial=freshState();
+      const {data,error}=await supabase.rpc("create_game_room",{p_invite_code:code,p_game_data:initial.state,p_hand:initial.hand});
       if(error) throw error;
       const row=Array.isArray(data)?data[0]:data;
-      setRoom(row);setGameData(row.game_data);setGame(new Chess(row.game_data.fen));setRoomCode(code);
+      setRoom(row);setGameData(row.game_data);setGame(new Chess(row.game_data.fen));setMyHand(nextHand);setMyHand(initial.hand);setRoomCode(code);
       setNotice("Room created. Share the code with your opponent.");
     } catch(e){setNotice(e.message || "Could not create room.");}
     finally{setBusy(false);}
@@ -133,18 +136,20 @@ function App() {
       if(error) throw error;
       const row=Array.isArray(data)?data[0]:data;
       if(!row) throw new Error("Room not found or already full.");
-      setRoom(row);setGameData(row.game_data);setGame(new Chess(row.game_data.fen));setRoomCode(row.invite_code);
+      const {data:handRow,error:handError}=await supabase.from("game_hands").select("hand").eq("room_id",row.id).eq("player_id",user.id).single();
+      if(handError) throw handError;
+      setRoom(row);setGameData(row.game_data);setGame(new Chess(row.game_data.fen));setMyHand(handRow.hand || []);setRoomCode(row.invite_code);
       setNotice("Joined the match. White moves first.");
     } catch(e){setNotice(e.message || "Could not join room.");}
     finally{setBusy(false);}
   }
-  async function commitTurn(nextState,nextTurn,finished=false) {
+  async function commitTurn(nextState,nextTurn,nextHand,drawOpponent=0,finished=false) {
     if (!room || !user) return;
     setBusy(true);
     try {
       const {data,error}=await supabase.rpc("submit_game_turn",{
         p_room_id:room.id,p_expected_version:room.version,p_game_data:nextState,
-        p_next_turn:nextTurn,p_status:finished?"finished":"active"
+        p_next_turn:nextTurn,p_my_hand:nextHand,p_opponent_draw_count:drawOpponent,p_status:finished?"finished":"active"
       });
       if(error) throw error;
       const row=Array.isArray(data)?data[0]:data;
@@ -165,19 +170,24 @@ function App() {
     next.lastMove={from:move.from,to:move.to,san:move.san,by:user.id};
     next.log.unshift(`${move.color==="w"?"White":"Black"}: ${move.san}`);
     let nextTurn=opponentId;
+    let nextHand=[...myHand];
+    let opponentDraw=0;
     if(selectedCard) {
       try {
-        const applied=applyCard(next,user.id,selectedCard,opponentId,wildColor);
+        const applied=applyCard(next,nextHand,selectedCard,wildColor);
         Object.assign(next,applied.state);
+        nextHand=applied.hand;
+        opponentDraw=applied.drawOpponent;
         if(applied.skip) nextTurn=user.id;
       } catch(e){setNotice(e.message);return;}
     }
-    const drawn=drawCards(next,user.id,1);
-    Object.assign(next,drawn);
+    const drawn=drawCards(next,nextHand,1);
+    Object.assign(next,drawn.state);
+    nextHand=drawn.hand;
     const finished=nextGame.isCheckmate() || next.winner;
     if(nextGame.isCheckmate()) next.winner=user.id;
     setGame(nextGame);
-    await commitTurn(next,nextTurn,!!finished);
+    await commitTurn(next,nextTurn,nextHand,opponentDraw,!!finished);
   }
   function onSquare(square) {
     if(!room || !myTurn || busy) return;
@@ -186,7 +196,7 @@ function App() {
     if(piece && piece.color===game.turn()){setSelected(square);return;}
     setSelected(null);
   }
-  function resetToLobby(){setRoom(null);setGameData(null);setSelected(null);setSelectedCard(null);setRoomCode("");setGame(new Chess());setNotice("Create a room or join a friend's room to start playing.");}
+  function resetToLobby(){setRoom(null);setGameData(null);setMyHand([]);setSelected(null);setSelectedCard(null);setRoomCode("");setGame(new Chess());setNotice("Create a room or join a friend's room to start playing.");}
   const copyCode=()=>{navigator.clipboard?.writeText(roomCode);setNotice(`Room code ${roomCode} copied.`);};
 
   return <main className="app-shell">
