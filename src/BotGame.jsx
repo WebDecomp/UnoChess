@@ -5,11 +5,9 @@ const opposite = color => color === "w" ? "b" : "w";
 function makeDeck() {
   const cards = [];
   const colors = ["red", "blue", "yellow", "green"];
-  for (let n = 0; n <= 9; n++) for (let i = 0; i < 4; i++) cards.push({ id: `${n}-${i}-${Math.random().toString(36).slice(2)}`, type: "number", name: String(n), moves: n, color: colors[i] });
-  for (let i = 0; i < 4; i++) {
-    cards.push({ id: `remove-${i}-${Math.random().toString(36).slice(2)}`, type: "remove", name: "REMOVE 2", moves: 1, color: colors[i] });
-    cards.push({ id: `reverse-${i}-${Math.random().toString(36).slice(2)}`, type: "reverse", name: "REVERSE", moves: 0, color: colors[i] });
-  }
+  for (let n = 0; n <= 9; n++) for (let i = 0; i < 9; i++) cards.push({ id: `${n}-${i}-${Math.random().toString(36).slice(2)}`, type: "number", name: String(n), moves: n, color: colors[i % 4] });
+  for (let i = 0; i < 5; i++) cards.push({ id: `reverse-${i}-${Math.random().toString(36).slice(2)}`, type: "reverse", name: "REVERSE", moves: 0, color: colors[i % 4] });
+  for (let i = 0; i < 5; i++) cards.push({ id: `remove-${i}-${Math.random().toString(36).slice(2)}`, type: "remove", name: "REMOVE 2", moves: 1, color: colors[i % 4] });
   for (let i = cards.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [cards[i], cards[j]] = [cards[j], cards[i]]; }
   return cards;
 }
@@ -38,7 +36,12 @@ function chooseBotMove(chess, color) {
 export default function BotGame({ displayName, onExit }) {
   const deckRef = useRef(makeDeck());
   const humanDrawnForTurn = useRef(false);
-  const [deckCount, setDeckCount] = useState(48);
+  const [humanRefills, setHumanRefills] = useState(0);
+  const [botRefills, setBotRefills] = useState(0);
+  const [rescueAvailable, setRescueAvailable] = useState(false);
+  const [skipHumanTurn, setSkipHumanTurn] = useState(false);
+  const historyRef = useRef([]);
+  const [deckCount, setDeckCount] = useState(100);
   const drawCard = () => {
     if (!deckRef.current.length) deckRef.current = makeDeck();
     const card = deckRef.current.pop();
@@ -69,7 +72,7 @@ export default function BotGame({ displayName, onExit }) {
 
   function endOrContinue(position, remaining) {
     const end = getEndMessage(position, humanColor);
-    if (end) { setGame(position); setWinner(end.includes("you win") ? "human" : end.includes("bot wins") ? "bot" : "draw"); setNotice(end); setCard(null); setMovesLeft(0); setRemoveLeft(0); setThinking(false); return; }
+    if (end) { setGame(position); setWinner(end.includes("you win") ? "human" : end.includes("bot wins") ? "bot" : "draw"); setNotice(end); setRescueAvailable(hand.some(item => item.type === "reverse")); setCard(null); setMovesLeft(0); setRemoveLeft(0); setThinking(false); return; }
     if (remaining > 0) {
       const sameSide = withTurn(position, humanColor);
       setGame(sameSide); setMovesLeft(remaining); setSelected(null);
@@ -85,10 +88,9 @@ export default function BotGame({ displayName, onExit }) {
     if (active !== "human") { humanDrawnForTurn.current = false; return; }
     if (winner || humanDrawnForTurn.current) return;
     humanDrawnForTurn.current = true;
-    const next = drawCard();
-    setHand(current => [...current, next]);
+    if (skipHumanTurn) { setSkipHumanTurn(false); setNotice("Your turn was skipped by the checkmate Reverse penalty."); setActive("bot"); return; }
+    setHand(current => { if (current.length) return [...current, drawCard()]; if (humanRefills >= 5) { setWinner("bot"); setNotice("You ran out of cards after your fifth refill. The bot wins."); return current; } setHumanRefills(value => value + 1); setNotice("Your hand was empty. You received 5 refill cards."); return Array.from({length:5}, () => drawCard()).filter(Boolean); });
     setSelected(null);
-    setNotice(`You drew ${next.name}. Choose a card from your hand to play.`);
   }, [active, winner]);
 
   function playCard(next) {
@@ -115,13 +117,24 @@ export default function BotGame({ displayName, onExit }) {
     }
   }
 
+
+  function rescueCheckmate() {
+    const reverse = hand.find(item => item.type === "reverse");
+    if (!reverse || historyRef.current.length < 2) return;
+    const fen = historyRef.current[historyRef.current.length - 2];
+    historyRef.current.splice(-2, 2);
+    setGame(new Chess(fen)); setHand(current => current.filter(item => item.id !== reverse.id));
+    setWinner(null); setRescueAvailable(false); setCard(null); setSkipHumanTurn(true); setActive("bot"); setSelected(null); setLastMove(null);
+    setNotice("CHECKMATE REVERSED. The last two chess moves were undone. Your next turn is skipped.");
+  }
   // Bot draws from the same finite shuffled deck and resolves its whole turn.
   useEffect(() => {
     if (active !== "bot" || card || winner) return;
     setThinking(true);
     const timer = setTimeout(() => {
-      const drawn = drawCard();
-      const available = [...botHand, drawn];
+      let available = [...botHand];
+      if (!available.length) { if (botRefills >= 5) { setWinner("human"); setNotice("The bot ran out of cards after its fifth refill. You win!"); setThinking(false); return; } available = Array.from({length:5}, () => drawCard()).filter(Boolean); setBotRefills(value => value + 1); }
+      available.push(drawCard());
       const next = available[Math.floor(Math.random() * available.length)];
       setBotHand(available.filter(item => item.id !== next.id));
       setCard(next);
@@ -188,6 +201,7 @@ export default function BotGame({ displayName, onExit }) {
       const next = new Chess(game.fen());
       const played = next.move({ from: selected, to: square, promotion: "q" });
       setLastMove({ from: played.from, to: played.to });
+      historyRef.current.push(game.fen());
       endOrContinue(next, movesLeft - 1);
       return;
     }
@@ -213,8 +227,8 @@ export default function BotGame({ displayName, onExit }) {
     }
   }
   function restart() {
-    deckRef.current = makeDeck(); humanDrawnForTurn.current = false; setDeckCount(48); setGame(new Chess()); setHumanColor("w"); setActive("human");
-    setHand([]); setBotHand([]); setCard(null); setMovesLeft(0); setRemoveLeft(0); setSelected(null); setWinner(null); setLastMove(null);
+    deckRef.current = makeDeck(); humanDrawnForTurn.current = false; setDeckCount(100); setGame(new Chess()); setHumanColor("w"); setActive("human");
+    setHand(Array.from({length:10}, () => drawCard()).filter(Boolean)); setBotHand(Array.from({length:10}, () => drawCard()).filter(Boolean)); setHumanRefills(0); setBotRefills(0); historyRef.current=[]; setRescueAvailable(false); setSkipHumanTurn(false); setCard(null); setMovesLeft(0); setRemoveLeft(0); setSelected(null); setWinner(null); setLastMove(null);
     setNotice("New match. Your first card will be drawn automatically.");
   }
   return <section className="bot-mode">
@@ -229,7 +243,7 @@ export default function BotGame({ displayName, onExit }) {
         const canRemove = removeMode && piece && piece.color === botColor && piece.type !== "k";
         const canDrag = piece && piece.color === humanColor && legalMoves.some(move => move.from === square);
         return <button key={square} type="button" aria-label={`${square}${piece ? ` ${piece.color === "w" ? "white" : "black"} ${piece.type}` : ""}`} className={`square ${(ri+ci)%2 ? "dark" : "light"} ${selected === square ? "selected" : ""} ${isTarget ? "target" : ""} ${lastMove && (lastMove.from === square || lastMove.to === square) ? "last-move" : ""} ${canRemove ? "removable" : ""}`} onClick={() => chooseSquare(square)} onDragOver={event => { if (isTarget) event.preventDefault(); }} onDrop={event => onDrop(event, square)}>
-          {piece && <img className="piece-svg" src={`${import.meta.env.BASE_URL}pieces/${piece.color}${piece.type.toUpperCase()}.svg`} alt="" draggable={!!canDrag} onDragStart={event => onDragStart(event, square)} />}
+          {piece && <img className="piece-svg" src={`${import.meta.env.BASE_URL}pieces/${piece.color}${piece.type.toUpperCase()}.svg`} alt="" draggable={!!canDrag} onDragStart={event => onDragStart(event, square)} style={{pointerEvents:"auto"}} />}
           {isTarget && <span className={piece ? "legal-capture" : "target-dot"} />}
           {canRemove && <span className="remove-mark">×</span>}
           {displayCi === 0 && <span className="square-coord rank">{humanColor === "b" ? displayRi + 1 : 8-displayRi}</span>}
@@ -237,6 +251,6 @@ export default function BotGame({ displayName, onExit }) {
         </button>;
       }))}</div></div>
     </div><aside className="side-card bot-status"><span className="eyebrow">PLAYED CARD</span><div className={`drawn-card ${card?.color || ""} ${card?.type || ""}`}><span>{card?.name || (active === "bot" ? "BOT THINKING" : "CHOOSE A CARD")}</span><small>{card?.type === "number" ? `${movesLeft} move(s) left` : card?.type === "remove" ? `Remove ${removeLeft} piece(s), then move` : card?.type === "reverse" ? "Swap colors · no move" : `Draw pile · ${deckCount} left`}</small></div>
-      {active === "human" && !winner && <><span className="eyebrow hand-label">YOUR HAND · {hand.length} CARDS</span><div className="uno-hand">{hand.map(item => <button key={item.id} type="button" className={`uno-card ${item.color} ${item.type === "reverse" ? "wild" : ""}`} onClick={() => playCard(item)} disabled={!!card || thinking}><span className="card-corner">{item.name}</span><span className="card-oval">{item.name}</span><b>{item.type === "number" ? "CHESS MOVES" : item.type === "remove" ? "REMOVE 2" : "REVERSE"}</b></button>)}</div></>}<p className="muted-note">{winner ? winner === "human" ? "You won the match!" : winner === "bot" ? "The bot won this match." : "The match ended in a draw." : notice}</p>{removeMode && <p className="muted-note">Highlighted opposing pieces can be removed. Kings are protected.</p>}{winner && <button className="primary-button" onClick={restart}>PLAY AGAIN</button>}</aside></div>
+      {active === "human" && !winner && <><span className="eyebrow hand-label">YOUR HAND · {hand.length} CARDS</span><div className="uno-hand">{hand.map(item => <button key={item.id} type="button" className={`uno-card ${item.color} ${item.type === "reverse" ? "wild" : ""}`} onClick={() => playCard(item)} disabled={!!card || thinking}><span className="card-corner">{item.name}</span><span className="card-oval">{item.name}</span><b>{item.type === "number" ? "CHESS MOVES" : item.type === "remove" ? "REMOVE 2" : "REVERSE"}</b></button>)}</div></>}<p className="muted-note">{winner ? winner === "human" ? "You won the match!" : winner === "bot" ? "The bot won this match." : "The match ended in a draw." : notice}</p>{removeMode && <p className="muted-note">Highlighted opposing pieces can be removed. Kings are protected.</p>}{winner && <>{rescueAvailable && <button className="primary-button" onClick={rescueCheckmate}>PLAY REVERSE · UNDO LAST 2</button>}<button className="primary-button" onClick={restart}>PLAY AGAIN</button></>}</aside></div>
   </section>;
 }
