@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Chess } from "chess.js";
 import { isSupabaseConfigured, supabase } from "./lib/supabase.js";
 import BotGame from "./BotGame.jsx";
@@ -42,6 +42,7 @@ function App() {
   const [settingsOpen,setSettingsOpen]=useState(false);
   const [botMode,setBotMode]=useState(false);
   const [channelStatus,setChannelStatus]=useState("offline");
+  const resolvingCardId=useRef(null);
   const board=useMemo(()=>game.board(),[game]);
   const myColor=colorForPlayer(gameData,user?.id);
   const myTurn=!!room&&room.turn_user_id===user?.id&&room.status==="active";
@@ -162,7 +163,7 @@ function App() {
       setRoom(row);setGameData(row.game_data);setGame(new Chess(row.game_data.fen));setMyCard(handRow.hand?.[0]||null);
       setSelected(null);setRemoved([]);
       setNotice(finished?(nextState.winner===user.id?"You won!":"Game over."):"Turn complete. Waiting for the next card.");
-    }catch(e){setNotice(e.message||"Could not save turn.");}
+    }catch(e){resolvingCardId.current=null;setNotice(e.message||"Could not save turn.");}
     finally{setBusy(false);}
   }
   function addLog(data,message){data.log=[message,...(data.log||[])].slice(0,20);}
@@ -235,7 +236,8 @@ function App() {
     }
   }
   async function resolveCard(){
-    if(!myTurn||!card||busy||gameData.cardResolved)return;
+    if(!myTurn||!card||busy||gameData.cardResolved||resolvingCardId.current===card.id)return;
+    resolvingCardId.current=card.id;
     const next=structuredClone(gameData);
     next.cardResolved=true;next.lastCardId=card.id;next.currentCard=card;setGameData(next);
     if(card.type==="reverse"){
