@@ -19,3 +19,20 @@ button,input{font:inherit}.app-shell{max-width:1440px;margin:auto;padding:0 5.2v
 .remove-mark{position:absolute;inset:8%;display:grid;place-items:center;border:3px solid #ed4147;border-radius:50%;color:#ed4147;font-size:clamp(20px,3vw,40px);font-weight:700;background:#11131855;z-index:2}
 
 .piece-svg{width:88%;height:88%;z-index:1;pointer-events:none;user-select:none;filter:drop-shadow(0 2px 1px #0005)}
+
+.mode-buttons{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.mode-button{border:1px solid #ffffff22;background:#252932;color:#f4f3ef;border-radius:7px;padding:12px 8px;font:10px 'DM Mono',monospace;letter-spacing:.06em;cursor:pointer}
+.mode-button:hover{background:#343945}
+.mode-button:disabled{opacity:.55;cursor:wait}
+.mode-button.bot-button{border-color:#ed414766;background:#ed41471c}
+.settings-backdrop{position:fixed;inset:0;z-index:20;background:#07080bd9;display:grid;place-items:center;padding:18px}
+.settings-panel{width:min(440px,100%);padding:24px;box-shadow:0 20px 80px #0009}
+.setting-label{display:block;color:#c8c9ce;font:10px 'DM Mono',monospace;letter-spacing:.1em;margin:16px 0 7px}
+.setting-input{width:100%;background:#111318;border:1px solid #ffffff25;border-radius:7px;padding:12px;color:#fff;font:14px 'Space Grotesk',sans-serif}
+.bot-mode{margin:12px 0 35px}
+.bot-heading{display:flex;justify-content:space-between;align-items:center;margin:12px 0 16px}
+.bot-heading h2{font-size:27px;margin:7px 0 2px}
+.bot-layout{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(260px,.7fr);gap:18px;align-items:start}
+.bot-status{min-width:0}
+@media(max-width:850px){.bot-layout{grid-template-columns:1fr}.mode-buttons{grid-template-columns:1fr 1fr}}
+@media(max-width:540px){.bot-heading{align-items:flex-start;gap:10px}.mode-buttons{grid-template-columns:1fr}.settings-panel{padding:18px}}
