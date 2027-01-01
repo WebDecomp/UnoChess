@@ -7,7 +7,7 @@ A browser-based 1v1 chess + UNO game built with React, Vite, chess.js, and Supab
 - Private invite-code rooms for two players.
 - Anonymous Supabase player sessions.
 - Live board, turn, discard-pile, and match-log synchronization.
-- Private player hands enforced by Supabase Row Level Security.
+- Private player hands and draw pile enforced by Supabase Row Level Security.
 - 108-card UNO deck with color/symbol matching, Skip, Reverse, Draw Two, Wild, and Wild Draw Four.
 - One chess move per turn, with an optional UNO card played alongside it.
 - Checkmate or playing the last card wins.
