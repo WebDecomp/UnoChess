@@ -158,7 +158,7 @@ function App() {
       setRoom(row);setGameData(row.game_data);setGame(new Chess(row.game_data.fen));setMyHand(nextHand);
       setSelected(null);setSelectedCard(null);
       setNotice(finished?"Checkmate! The match is over.":"Move saved. Waiting for the other player.");
-    } catch(e){setNotice(e.message || "Could not save move.");}
+    } catch(e){setGame(new Chess(room.game_data.fen));setNotice(e.message || "Could not save move.");}
     finally{setBusy(false);}
   }
   async function moveTo(square) {
@@ -184,7 +184,7 @@ function App() {
     }
     if(nextHand.length){const drawn=drawCards(next,nextHand,1);Object.assign(next,drawn.state);nextHand=drawn.hand;}
     const finished=nextGame.isCheckmate() || next.winner;
-    if(nextGame.isCheckmate()) next.winner=user.id;
+    if(nextGame.isCheckmate() || next.winner) next.winner=user.id;
     setGame(nextGame);
     await commitTurn(next,nextTurn,nextHand,opponentDraw,!!finished);
   }
@@ -225,7 +225,7 @@ function App() {
             <p className="muted-note">Choose a playable card, then make your chess move. Matching color or symbol required.</p>
           </section>
           <section className="side-card top-card"><span className="eyebrow">TOP OF DISCARD PILE</span>{topCard&&<div className={`top-uno-card ${topCard.color==="wild"?"wild":topCard.color}`}><span>{topCard.name}</span><b>{gameData.activeColor?.toUpperCase()}</b></div>}<p className="muted-note">Current color: <b>{gameData.activeColor?.toUpperCase()}</b></p></section>
-          <section className="side-card room-card"><span className="eyebrow">MATCH STATUS</span><h2>{room.status==="waiting"?"Waiting for opponent":room.status==="finished"?"Game finished":myTurn?"Your move":"Opponent's move"}</h2><p className="muted-note">{notice}</p></section>
+          <section className="side-card room-card"><span className="eyebrow">MATCH STATUS</span><h2>{room.status==="waiting"?"Waiting for opponent":room.status==="finished"?(gameData.winner===user?.id?"You won!":"You lost") :myTurn?"Your move":"Opponent's move"}</h2><p className="muted-note">{notice}</p></section>
         </aside>
       </section>
     </>}
