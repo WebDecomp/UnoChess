@@ -4,10 +4,11 @@ import { Chess } from "chess.js";
 const opposite = color => color === "w" ? "b" : "w";
 function makeDeck() {
   const cards = [];
-  for (let n = 0; n <= 9; n++) for (let i = 0; i < 4; i++) cards.push({ id: `${n}-${i}-${Math.random().toString(36).slice(2)}`, type: "number", name: String(n), moves: n });
+  const colors = ["red", "blue", "yellow", "green"];
+  for (let n = 0; n <= 9; n++) for (let i = 0; i < 4; i++) cards.push({ id: `${n}-${i}-${Math.random().toString(36).slice(2)}`, type: "number", name: String(n), moves: n, color: colors[i] });
   for (let i = 0; i < 4; i++) {
-    cards.push({ id: `remove-${i}-${Math.random().toString(36).slice(2)}`, type: "remove", name: "REMOVE 2", moves: 1 });
-    cards.push({ id: `reverse-${i}-${Math.random().toString(36).slice(2)}`, type: "reverse", name: "REVERSE", moves: 0 });
+    cards.push({ id: `remove-${i}-${Math.random().toString(36).slice(2)}`, type: "remove", name: "REMOVE 2", moves: 1, color: colors[i] });
+    cards.push({ id: `reverse-${i}-${Math.random().toString(36).slice(2)}`, type: "reverse", name: "REVERSE", moves: 0, color: colors[i] });
   }
   for (let i = cards.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [cards[i], cards[j]] = [cards[j], cards[i]]; }
   return cards;
@@ -48,6 +49,8 @@ export default function BotGame({ displayName, onExit }) {
   const [humanColor, setHumanColor] = useState("w");
   const [active, setActive] = useState("human");
   const [card, setCard] = useState(null);
+  const [hand, setHand] = useState([]);
+  const [botHand, setBotHand] = useState([]);
   const [movesLeft, setMovesLeft] = useState(0);
   const [removeLeft, setRemoveLeft] = useState(0);
   const [selected, setSelected] = useState(null);
@@ -80,11 +83,18 @@ export default function BotGame({ displayName, onExit }) {
   // One mandatory card is drawn automatically whenever control passes to the human.
   useEffect(() => {
     if (active !== "human") { humanDrawnForTurn.current = false; return; }
-    if (card || winner || humanDrawnForTurn.current) return;
+    if (winner || humanDrawnForTurn.current) return;
     humanDrawnForTurn.current = true;
     const next = drawCard();
-    setCard(next);
+    setHand(current => [...current, next]);
     setSelected(null);
+    setNotice(`You drew ${next.name}. Choose a card from your hand to play.`);
+  }, [active, winner]);
+
+  function playCard(next) {
+    if (active !== "human" || card || winner || !hand.some(item => item.id === next.id)) return;
+    setHand(current => current.filter(item => item.id !== next.id));
+    setCard(next);
     if (next.type === "reverse") {
       const newHumanColor = opposite(humanColor);
       setHumanColor(newHumanColor);
@@ -103,14 +113,17 @@ export default function BotGame({ displayName, onExit }) {
       setMovesLeft(next.moves);
       setNotice(`You drew ${next.name}. Make ${next.moves} legal chess move(s).`);
     }
-  }, [active, card, winner, humanColor, botColor]);
+  }
 
   // Bot draws from the same finite shuffled deck and resolves its whole turn.
   useEffect(() => {
     if (active !== "bot" || card || winner) return;
     setThinking(true);
     const timer = setTimeout(() => {
-      const next = drawCard();
+      const drawn = drawCard();
+      const available = [...botHand, drawn];
+      const next = available[Math.floor(Math.random() * available.length)];
+      setBotHand(available.filter(item => item.id !== next.id));
       setCard(next);
       let position = new Chess(game.fen());
       const color = botColor;
@@ -154,7 +167,7 @@ export default function BotGame({ displayName, onExit }) {
       setCard(null); setThinking(false); setActive("human");
     }, 650);
     return () => clearTimeout(timer);
-  }, [active, card, winner, game, humanColor, botColor]);
+  }, [active, card, winner, game, humanColor, botColor, botHand]);
 
   function chooseSquare(square) {
     if (active !== "human" || winner || !card || thinking) return;
@@ -201,7 +214,7 @@ export default function BotGame({ displayName, onExit }) {
   }
   function restart() {
     deckRef.current = makeDeck(); humanDrawnForTurn.current = false; setDeckCount(48); setGame(new Chess()); setHumanColor("w"); setActive("human");
-    setCard(null); setMovesLeft(0); setRemoveLeft(0); setSelected(null); setWinner(null); setLastMove(null);
+    setHand([]); setBotHand([]); setCard(null); setMovesLeft(0); setRemoveLeft(0); setSelected(null); setWinner(null); setLastMove(null);
     setNotice("New match. Your first card will be drawn automatically.");
   }
   return <section className="bot-mode">
@@ -223,6 +236,7 @@ export default function BotGame({ displayName, onExit }) {
           {displayRi === 7 && <span className="square-coord file">{"abcdefgh"[displayCi]}</span>}
         </button>;
       }))}</div></div>
-    </div><aside className="side-card bot-status"><span className="eyebrow">TURN CARD</span><div className={`drawn-card ${card?.type || ""}`}><span>{card?.name || (active === "bot" ? "BOT THINKING" : "DRAWING…")}</span><small>{card?.type === "number" ? `${movesLeft} move(s) left` : card?.type === "remove" ? `Remove ${removeLeft} piece(s), then move` : card?.type === "reverse" ? "Swap colors · no move" : `Shuffled deck · ${deckCount} left`}</small></div><p className="muted-note">{winner ? winner === "human" ? "You won the match!" : winner === "bot" ? "The bot won this match." : "The match ended in a draw." : notice}</p>{removeMode && <p className="muted-note">Highlighted opposing pieces can be removed. Kings are protected.</p>}{winner && <button className="primary-button" onClick={restart}>PLAY AGAIN</button>}</aside></div>
+    </div><aside className="side-card bot-status"><span className="eyebrow">PLAYED CARD</span><div className={`drawn-card ${card?.type || ""}`}><span>{card?.name || (active === "bot" ? "BOT THINKING" : "CHOOSE A CARD")}</span><small>{card?.type === "number" ? `${movesLeft} move(s) left` : card?.type === "remove" ? `Remove ${removeLeft} piece(s), then move` : card?.type === "reverse" ? "Swap colors · no move" : `Draw pile · ${deckCount} left`}</small></div>
+      {active === "human" && !winner && <><span className="eyebrow hand-label">YOUR HAND · {hand.length} CARDS</span><div className="uno-hand">{hand.map(item => <button key={item.id} type="button" className={`uno-card ${item.color} ${item.type === "reverse" ? "wild" : ""}`} onClick={() => playCard(item)} disabled={!!card || thinking}><span className="card-corner">{item.name}</span><span className="card-oval">{item.name}</span><b>{item.type === "number" ? "CHESS MOVES" : item.type === "remove" ? "REMOVE 2" : "REVERSE"}</b></button>)}</div></>}<p className="muted-note">{winner ? winner === "human" ? "You won the match!" : winner === "bot" ? "The bot won this match." : "The match ended in a draw." : notice}</p>{removeMode && <p className="muted-note">Highlighted opposing pieces can be removed. Kings are protected.</p>}{winner && <button className="primary-button" onClick={restart}>PLAY AGAIN</button>}</aside></div>
   </section>;
 }
