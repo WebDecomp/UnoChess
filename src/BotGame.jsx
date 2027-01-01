@@ -11,6 +11,15 @@ function makeDeck() {
   for (let i = cards.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [cards[i], cards[j]] = [cards[j], cards[i]]; }
   return cards;
 }
+function dealCards(deck, count, hand = []) {
+  const result = [...hand];
+  while (result.length < count && deck.length) {
+    const card = deck.pop();
+    if (card.type === "reverse" && result.some(item => item.type === "reverse")) continue;
+    result.push(card);
+  }
+  return result;
+}
 function withTurn(chess, color, clearEnPassant = true) {
   const fields = chess.fen().split(" ");
   fields[1] = color;
@@ -36,7 +45,7 @@ function chooseBotMove(chess, color) {
 export default function BotGame({ displayName, onExit }) {
   const deckRef = useRef(makeDeck());
   const startingHands = useRef(null);
-  if (!startingHands.current) startingHands.current = { human: deckRef.current.splice(-10), bot: deckRef.current.splice(-10) };
+  if (!startingHands.current) startingHands.current = { human: dealCards(deckRef.current, 10), bot: dealCards(deckRef.current, 10) };
   const humanDrawnForTurn = useRef(false);
   const [humanRefills, setHumanRefills] = useState(0);
   const [botRefills, setBotRefills] = useState(0);
@@ -90,7 +99,7 @@ export default function BotGame({ displayName, onExit }) {
     if (skipHumanTurn) { setSkipHumanTurn(false); setNotice("Your turn was skipped by the checkmate Reverse penalty."); setActive("bot"); return; }
     if (!hand.length) {
       if (humanRefills >= 5) { setWinner("bot"); setNotice("You ran out of cards after your fifth refill. The bot wins."); return; }
-      setHand(Array.from({length:5}, () => drawCard()).filter(Boolean));
+      setHand(current => dealCards(deckRef.current, 5, current));
       setHumanRefills(value => value + 1);
       setNotice(`Hand empty: refill ${humanRefills + 1}/5 (5 cards).`);
     }
@@ -122,7 +131,7 @@ export default function BotGame({ displayName, onExit }) {
 
 
   function rescueCheckmate() {
-    const reverse = hand.find(item => item.type === "reverse");
+    const reverse = rescueAvailable ? hand.find(item => item.type === "reverse") : null;
     if (!reverse || historyRef.current.length < 2) return;
     const fen = historyRef.current[historyRef.current.length - 2];
     historyRef.current.splice(-2, 2);
@@ -136,7 +145,7 @@ export default function BotGame({ displayName, onExit }) {
     setThinking(true);
     const timer = setTimeout(() => {
       let available = [...botHand];
-      if (!available.length) { if (botRefills >= 5) { setWinner("human"); setNotice("The bot ran out of cards after its fifth refill. You win!"); setThinking(false); return; } available = Array.from({length:5}, () => drawCard()).filter(Boolean); setBotRefills(value => value + 1); }
+      if (!available.length) { if (botRefills >= 5) { setWinner("human"); setNotice("The bot ran out of cards after its fifth refill. You win!"); setThinking(false); return; } available = dealCards(deckRef.current, 5, available); setBotRefills(value => value + 1); }
       const next = available[Math.floor(Math.random() * available.length)];
       setBotHand(available.filter(item => item.id !== next.id));
       setCard(next);
@@ -231,7 +240,7 @@ export default function BotGame({ displayName, onExit }) {
   }
   function restart() {
     deckRef.current = makeDeck(); humanDrawnForTurn.current = false; setDeckCount(80); setGame(new Chess()); setHumanColor("w"); setActive("human");
-    setHand(Array.from({length:10}, () => drawCard()).filter(Boolean)); setBotHand(Array.from({length:10}, () => drawCard()).filter(Boolean)); setHumanRefills(0); setBotRefills(0); historyRef.current=[]; setRescueAvailable(false); setSkipHumanTurn(false); setCard(null); setMovesLeft(0); setRemoveLeft(0); setSelected(null); setWinner(null); setLastMove(null);
+    setHand(dealCards(deckRef.current, 10)); setBotHand(dealCards(deckRef.current, 10)); setHumanRefills(0); setBotRefills(0); historyRef.current=[]; setRescueAvailable(false); setSkipHumanTurn(false); setCard(null); setMovesLeft(0); setRemoveLeft(0); setSelected(null); setWinner(null); setLastMove(null);
     setNotice("New match. Your first card will be drawn automatically.");
   }
   return <section className="bot-mode">
