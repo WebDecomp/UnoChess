@@ -17,3 +17,5 @@ button,input{font:inherit}.app-shell{max-width:1440px;margin:auto;padding:0 5.2v
 .drawn-card.reverse{background:linear-gradient(145deg,#e8b932,#795d16);color:#171717}
 .drawn-card.reverse small{color:#252525}
 .remove-mark{position:absolute;inset:8%;display:grid;place-items:center;border:3px solid #ed4147;border-radius:50%;color:#ed4147;font-size:clamp(20px,3vw,40px);font-weight:700;background:#11131855;z-index:2}
+
+.piece-svg{width:88%;height:88%;z-index:1;pointer-events:none;user-select:none;filter:drop-shadow(0 2px 1px #0005)}
