@@ -188,7 +188,7 @@ function App() {
         if(applied.skip) nextTurn=user.id;
       } catch(e){setNotice(e.message);return;}
     }
-    if(nextHand.length){const drawn=drawCards(next,nextHand,1);Object.assign(next,drawn.state);nextHand=drawn.hand;}
+    if(!selectedCard){const drawn=drawCards(next,nextHand,1);Object.assign(next,drawn.state);nextHand=drawn.hand;}
     const finished=nextGame.isCheckmate() || next.winner;
     if(nextGame.isCheckmate() || next.winner) next.winner=user.id;
     setGame(nextGame);
