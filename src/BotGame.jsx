@@ -1,75 +1,222 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Chess } from "chess.js";
 
-const opposite=c=>c==="w"?"b":"w";
-function makeDeck(){
- const deck=[];
- for(let n=0;n<=9;n++)for(let i=0;i<4;i++)deck.push({id:`${n}-${i}-${Math.random().toString(36).slice(2)}`,type:"number",name:String(n),moves:n});
- for(let i=0;i<4;i++){
-  deck.push({id:`remove-${i}-${Math.random().toString(36).slice(2)}`,type:"remove",name:"REMOVE 2",moves:1});
-  deck.push({id:`reverse-${i}-${Math.random().toString(36).slice(2)}`,type:"reverse",name:"REVERSE",moves:0});
- }
- for(let i=deck.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[deck[i],deck[j]]=[deck[j],deck[i]];}
- return deck;
-}
-function setSide(chess,color){const f=chess.fen().split(" ");f[1]=color;f[3]="-";return new Chess(f.join(" "));}
-function randomMove(chess,color){const c=setSide(chess,color);const moves=c.moves({verbose:true});if(!moves.length)return null;const m=moves[Math.floor(Math.random()*moves.length)];c.move({from:m.from,to:m.to,promotion:"q"});return c;}
-export default function BotGame({displayName,onExit}){
- const [game,setGame]=useState(()=>new Chess());
- const [deck,setDeck]=useState(()=>makeDeck());
- const drawCard=()=>{const source=deck.length?deck:makeDeck();const next=[...source];const drawn=next.pop();setDeck(next);return drawn;};
- const [humanColor,setHumanColor]=useState("w");
- const [active,setActive]=useState("human");
- const [card,setCard]=useState(null);
- const [movesLeft,setMovesLeft]=useState(0);
- const [removeLeft,setRemoveLeft]=useState(0);
- const [selected,setSelected]=useState(null);
- const [notice,setNotice]=useState("Your match is ready. Your first card will be drawn automatically.");
- const [winner,setWinner]=useState(null);
- const board=useMemo(()=>game.board(),[game]);
- const botColor=opposite(humanColor);
- const removeMode=active==="human"&&removeLeft>0;
- useEffect(()=>{
-  if(active==="human"&&!card&&!winner){
-   const next=drawCard();setCard(next);setNotice(`Your required card is ${next.name}.`);
-   if(next.type==="reverse"){setHumanColor(c=>opposite(c));setNotice("REVERSE! You and the bot swapped colors. No move this turn.");setActive("bot");setCard(null);}
-   else if(next.type==="remove"){setRemoveLeft(2);setMovesLeft(1);setNotice("Remove two bot pieces, then make one chess move.");}
-   else if(next.moves===0){setNotice("You drew 0. No chess moves this turn.");setGame(g=>setSide(g,botColor));setActive("bot");setCard(null);}
-   else setMovesLeft(next.moves);
+const opposite = color => color === "w" ? "b" : "w";
+function makeDeck() {
+  const cards = [];
+  for (let n = 0; n <= 9; n++) for (let i = 0; i < 4; i++) cards.push({ id: `${n}-${i}-${Math.random().toString(36).slice(2)}`, type: "number", name: String(n), moves: n });
+  for (let i = 0; i < 4; i++) {
+    cards.push({ id: `remove-${i}-${Math.random().toString(36).slice(2)}`, type: "remove", name: "REMOVE 2", moves: 1 });
+    cards.push({ id: `reverse-${i}-${Math.random().toString(36).slice(2)}`, type: "reverse", name: "REVERSE", moves: 0 });
   }
- },[active,card,winner]);
- useEffect(()=>{
-  if(active!=="bot"||card||winner)return;
-  const timer=setTimeout(()=>{
-   const next=drawCard();setCard(next);setNotice(`Bot drew ${next.name}.`);
-   let current=new Chess(game.fen());const color=botColor;
-   if(next.type==="reverse"){
-    setHumanColor(c=>opposite(c));setNotice("Bot played REVERSE. Player colors swapped.");setActive("human");setCard(null);return;
-   }
-   if(next.type==="number"&&next.moves===0){setGame(setSide(current,humanColor));setNotice("Bot drew 0. Your turn.");setActive("human");setCard(null);return;}
-   let count=next.type==="remove"?1:next.moves;
-   if(next.type==="remove"){
-    const victims=current.board().flatMap((row,r)=>row.map((p,c)=>p&&p.color===humanColor&&p.type!=="k"?String.fromCharCode(97+c)+(8-r):null).filter(Boolean));
-    for(let i=0;i<Math.min(2,victims.length);i++){const index=Math.floor(Math.random()*victims.length);current.remove(victims[index]);victims.splice(index,1);}
-   }
-   for(let i=0;i<count;i++){const moved=randomMove(current,color);if(!moved)break;current=moved;if(current.isCheckmate())break;current=setSide(current,color);}
-   if(current.isCheckmate()){setWinner("bot");setGame(current);setNotice("Checkmate. The bot wins.");return;}
-   setGame(setSide(current,humanColor));setNotice(`Bot finished its ${next.name} card. Your turn.`);setActive("human");setCard(null);
-  },650);
-  return ()=>clearTimeout(timer);
- },[active,card,winner,game,humanColor,botColor]);
- function finishHumanTurn(next){if(next.isCheckmate()){setWinner("human");setGame(next);setNotice("CHECKMATE! You win.");return;}setGame(setSide(next,botColor));setCard(null);setMovesLeft(0);setRemoveLeft(0);setSelected(null);setActive("bot");setNotice("Your turn is over. Bot is thinking…");}
- function clickSquare(square){
-  if(active!=="human"||winner||!card)return;
-  if(removeMode){const p=game.get(square);if(!p||p.color!==botColor||p.type==="k")return;const next=new Chess(game.fen());next.remove(square);setGame(next);setRemoveLeft(n=>n-1);if(removeLeft===1){setMovesLeft(1);setNotice("Two pieces removed. Make your one chess move.");}else setNotice("Choose one more bot piece.");return;}
-  const p=game.get(square);
-  if(selected){const next=new Chess(game.fen());try{next.move({from:selected,to:square,promotion:"q"});const left=movesLeft-1;setSelected(null);if(next.isCheckmate()){setWinner("human");setGame(next);setNotice("CHECKMATE! You win.");return;}if(left<=0)finishHumanTurn(next);else{setGame(setSide(next,humanColor));setMovesLeft(left);setNotice(`${left} move(s) left on your card.`);}return;}catch{}}
-  if(p&&p.color===humanColor)setSelected(square);else setSelected(null);
- }
- return <section className="bot-mode">
-  <div className="bot-heading"><div><span className="eyebrow">SOLO PRACTICE</span><h2>Play vs Bot</h2><p className="muted-note">You: {displayName} · Opponent: UnoChess Bot</p></div><button className="quiet-button" onClick={onExit}>Back to lobby</button></div>
-  <div className="bot-layout"><div className="board-panel"><div className="panel-heading"><h2>Chessboard</h2><span className="turn-pill">{active==="human"?"YOUR TURN":"BOT TURN"} · {humanColor==="w"?"WHITE":"BLACK"} CONTROL</span></div>
-   <div className="board-frame"><div className="rank-labels">{[8,7,6,5,4,3,2,1].map(n=><span key={n}>{n}</span>)}</div><div className="chessboard">{board.map((row,ri)=>row.map((piece,ci)=>{const sq=`${"abcdefgh"[ci]}${8-ri}`;return <button key={sq} className={`square ${(ri+ci)%2?"dark":"light"} ${selected===sq?"selected":""}`} onClick={()=>clickSquare(sq)}>{piece&&<img className="piece-svg" src={`${import.meta.env.BASE_URL}pieces/${piece.color}${piece.type.toUpperCase()}.svg`} alt="" draggable="false" />}{ri===0&&<span className="square-coord rank">{8-ri}</span>}{ri===7&&<span className="square-coord file">{"abcdefgh"[ci]}</span>}</button>}))}</div></div>
-  </div><aside className="side-card bot-status"><span className="eyebrow">TURN CARD</span><div className={`drawn-card ${card?.type||""}`}><span>{card?.name||"WAITING"}</span><small>{card?.type==="number"?`${movesLeft} move(s) left`:card?.type==="remove"?`Remove ${removeLeft} piece(s), then move`:card?.type==="reverse"?"Swap colors · no move":"Card appears at turn start"}</small></div><p className="muted-note">{winner?winner==="human"?"You won the match!":"The bot won this match.":notice}</p>{winner&&<button className="primary-button" onClick={()=>{setGame(new Chess());setDeck(makeDeck());setHumanColor("w");setActive("human");setCard(null);setMovesLeft(0);setRemoveLeft(0);setWinner(null);setNotice("New match started. Your first card will be drawn automatically.");}}>PLAY AGAIN</button>}</aside></div>
- </section>;
+  for (let i = cards.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [cards[i], cards[j]] = [cards[j], cards[i]]; }
+  return cards;
+}
+function withTurn(chess, color) {
+  const fields = chess.fen().split(" ");
+  fields[1] = color;
+  fields[3] = "-";
+  return new Chess(fields.join(" "));
+}
+function getEndMessage(chess) {
+  if (chess.isCheckmate()) return chess.turn() === "w" ? "Checkmate — bot wins." : "Checkmate — you win!";
+  if (chess.isStalemate()) return "Draw — stalemate.";
+  if (chess.isDraw()) return "Draw — the game is drawn.";
+  return null;
+}
+function chooseBotMove(chess, color) {
+  const position = withTurn(chess, color);
+  const moves = position.moves({ verbose: true });
+  if (!moves.length) return null;
+  // Prefer captures and checks, while retaining some unpredictability.
+  const scored = moves.map(move => ({ move, score: (move.captured ? 3 : 0) + (move.san.includes("+") ? 2 : 0) + Math.random() * 2 }));
+  scored.sort((a, b) => b.score - a.score);
+  position.move(scored[0].move);
+  return position;
+}
+export default function BotGame({ displayName, onExit }) {
+  const deckRef = useRef(makeDeck());
+  const [deckCount, setDeckCount] = useState(48);
+  const drawCard = () => {
+    if (!deckRef.current.length) deckRef.current = makeDeck();
+    const card = deckRef.current.pop();
+    setDeckCount(deckRef.current.length);
+    return card;
+  };
+  const [game, setGame] = useState(() => new Chess());
+  const [humanColor, setHumanColor] = useState("w");
+  const [active, setActive] = useState("human");
+  const [card, setCard] = useState(null);
+  const [movesLeft, setMovesLeft] = useState(0);
+  const [removeLeft, setRemoveLeft] = useState(0);
+  const [selected, setSelected] = useState(null);
+  const [notice, setNotice] = useState("Your first card will be drawn automatically.");
+  const [winner, setWinner] = useState(null);
+  const [lastMove, setLastMove] = useState(null);
+  const [thinking, setThinking] = useState(false);
+  const botColor = opposite(humanColor);
+  const removeMode = active === "human" && removeLeft > 0;
+  const legalMoves = useMemo(() => {
+    if (active !== "human" || !card || winner || removeMode) return [];
+    return game.moves({ verbose: true }).filter(move => move.color === humanColor);
+  }, [game, active, card, winner, removeMode, humanColor]);
+  const targets = selected ? legalMoves.filter(move => move.from === selected).map(move => move.to) : [];
+  const board = useMemo(() => game.board(), [game]);
+
+  function endOrContinue(position, remaining) {
+    const end = getEndMessage(position);
+    if (end) { setGame(position); setWinner(end.includes("you win") ? "human" : end.includes("bot wins") ? "bot" : "draw"); setNotice(end); setCard(null); setMovesLeft(0); setRemoveLeft(0); setThinking(false); return; }
+    if (remaining > 0) {
+      const sameSide = withTurn(position, humanColor);
+      setGame(sameSide); setMovesLeft(remaining); setSelected(null);
+      setNotice(`${remaining} move(s) remaining on your card.`);
+    } else {
+      setGame(withTurn(position, botColor)); setCard(null); setMovesLeft(0); setRemoveLeft(0); setSelected(null);
+      setNotice("Your turn is over. The bot is drawing its card…"); setActive("bot");
+    }
+  }
+
+  // One mandatory card is drawn automatically whenever control passes to the human.
+  useEffect(() => {
+    if (active !== "human" || card || winner) return;
+    const next = drawCard();
+    setCard(next);
+    setSelected(null);
+    if (next.type === "reverse") {
+      const newHumanColor = opposite(humanColor);
+      setHumanColor(newHumanColor);
+      setGame(current => withTurn(current, newHumanColor));
+      setNotice(`REVERSE! You now control ${newHumanColor === "w" ? "White" : "Black"}. No move this turn.`);
+      setCard(null);
+      setActive("bot");
+    } else if (next.type === "remove") {
+      setRemoveLeft(2); setMovesLeft(0);
+      setNotice("REMOVE 2: choose two bot pieces. Then you get one chess move.");
+    } else if (next.moves === 0) {
+      setNotice("You drew 0. No chess moves this turn.");
+      setGame(current => withTurn(current, botColor));
+      setCard(null); setActive("bot");
+    } else {
+      setMovesLeft(next.moves);
+      setNotice(`You drew ${next.name}. Make ${next.moves} legal chess move(s).`);
+    }
+  }, [active, card, winner, humanColor, botColor]);
+
+  // Bot draws from the same finite shuffled deck and resolves its whole turn.
+  useEffect(() => {
+    if (active !== "bot" || card || winner) return;
+    setThinking(true);
+    const timer = setTimeout(() => {
+      const next = drawCard();
+      setCard(next);
+      let position = new Chess(game.fen());
+      const color = botColor;
+      if (next.type === "reverse") {
+        const newHumanColor = opposite(humanColor);
+        setHumanColor(newHumanColor);
+        setGame(current => withTurn(current, newHumanColor));
+        setNotice(`Bot drew REVERSE. You now control ${newHumanColor === "w" ? "White" : "Black"}. No move this turn.`);
+        setCard(null); setThinking(false); setActive("human"); return;
+      }
+      if (next.type === "number" && next.moves === 0) {
+        setGame(withTurn(position, humanColor));
+        setNotice("Bot drew 0. Your turn is next.");
+        setCard(null); setThinking(false); setActive("human"); return;
+      }
+      if (next.type === "remove") {
+        const victims = position.board().flatMap((row, r) => row.map((piece, c) => piece && piece.color === humanColor && piece.type !== "k" ? `${"abcdefgh"[c]}${8-r}` : null).filter(Boolean));
+        for (let i = 0; i < 2 && victims.length; i++) {
+          const index = Math.floor(Math.random() * victims.length);
+          position.remove(victims[index]); victims.splice(index, 1);
+        }
+      }
+      const count = next.type === "remove" ? 1 : next.moves;
+      let completed = 0;
+      for (let i = 0; i < count; i++) {
+        const moved = chooseBotMove(position, color);
+        if (!moved) break;
+        position = moved; completed++;
+        const end = getEndMessage(position);
+        if (end) break;
+        position = withTurn(position, color);
+      }
+      const end = getEndMessage(position);
+      setGame(position); setLastMove(null);
+      if (end) {
+        setWinner(end.includes("you win") ? "human" : end.includes("bot wins") ? "bot" : "draw");
+        setNotice(end); setCard(null); setThinking(false); return;
+      }
+      setGame(withTurn(position, humanColor));
+      setNotice(`Bot completed its ${next.name} card (${completed} move(s)). Your turn is next.`);
+      setCard(null); setThinking(false); setActive("human");
+    }, 650);
+    return () => clearTimeout(timer);
+  }, [active, card, winner, game, humanColor, botColor]);
+
+  function chooseSquare(square) {
+    if (active !== "human" || winner || !card || thinking) return;
+    if (removeMode) {
+      const piece = game.get(square);
+      if (!piece || piece.color !== botColor || piece.type === "k") return;
+      const next = new Chess(game.fen());
+      next.remove(square);
+      const remaining = removeLeft - 1;
+      setGame(next); setRemoveLeft(remaining); setSelected(null);
+      if (remaining === 0) { setMovesLeft(1); setNotice("Two pieces removed. Now make your one legal chess move."); }
+      else setNotice("One piece removed. Choose one more opposing piece.");
+      return;
+    }
+    if (selected && targets.includes(square)) {
+      const move = legalMoves.find(item => item.from === selected && item.to === square);
+      if (!move) return;
+      const next = new Chess(game.fen());
+      const played = next.move({ from: selected, to: square, promotion: "q" });
+      setLastMove({ from: played.from, to: played.to });
+      endOrContinue(next, movesLeft - 1);
+      return;
+    }
+    const piece = game.get(square);
+    if (piece && piece.color === humanColor) setSelected(selected === square ? null : square);
+    else setSelected(null);
+  }
+  function onDragStart(event, square) {
+    if (active !== "human" || !card || winner || thinking || removeMode || !legalMoves.some(move => move.from === square)) { event.preventDefault(); return; }
+    setSelected(square);
+    event.dataTransfer.setData("text/plain", square);
+    event.dataTransfer.effectAllowed = "move";
+  }
+  function onDrop(event, target) {
+    event.preventDefault();
+    const from = event.dataTransfer.getData("text/plain");
+    if (from && legalMoves.some(move => move.from === from && move.to === target)) {
+      setSelected(from);
+      const next = new Chess(game.fen());
+      const played = next.move({ from, to: target, promotion: "q" });
+      setLastMove({ from: played.from, to: played.to });
+      endOrContinue(next, movesLeft - 1);
+    }
+  }
+  function restart() {
+    deckRef.current = makeDeck(); setDeckCount(48); setGame(new Chess()); setHumanColor("w"); setActive("human");
+    setCard(null); setMovesLeft(0); setRemoveLeft(0); setSelected(null); setWinner(null); setLastMove(null);
+    setNotice("New match. Your first card will be drawn automatically.");
+  }
+  return <section className="bot-mode">
+    <div className="bot-heading"><div><span className="eyebrow">SOLO PRACTICE</span><h2>Play vs Bot</h2><p className="muted-note">You: {displayName} · Opponent: UnoChess Bot</p></div><button className="quiet-button" onClick={onExit}>Back to lobby</button></div>
+    <div className="bot-layout"><div className="board-panel"><div className="panel-heading"><h2>Chessboard</h2><span className="turn-pill">{active === "human" ? "YOUR TURN" : "BOT TURN"} · {humanColor === "w" ? "WHITE" : "BLACK"} CONTROL</span></div>
+      <div className="board-frame"><div className="rank-labels">{[8,7,6,5,4,3,2,1].map(n => <span key={n}>{n}</span>)}</div><div className="chessboard">{board.map((row, ri) => row.map((piece, ci) => {
+        const square = `${"abcdefgh"[ci]}${8-ri}`;
+        const isTarget = targets.includes(square);
+        const canRemove = removeMode && piece && piece.color === botColor && piece.type !== "k";
+        const canDrag = piece && piece.color === humanColor && legalMoves.some(move => move.from === square);
+        return <button key={square} type="button" aria-label={`${square}${piece ? ` ${piece.color === "w" ? "white" : "black"} ${piece.type}` : ""}`} className={`square ${(ri+ci)%2 ? "dark" : "light"} ${selected === square ? "selected" : ""} ${isTarget ? "target" : ""} ${lastMove && (lastMove.from === square || lastMove.to === square) ? "last-move" : ""} ${canRemove ? "removable" : ""}`} onClick={() => chooseSquare(square)} onDragOver={event => { if (isTarget) event.preventDefault(); }} onDrop={event => onDrop(event, square)}>
+          {piece && <img className="piece-svg" src={`${import.meta.env.BASE_URL}pieces/${piece.color}${piece.type.toUpperCase()}.svg`} alt="" draggable={!!canDrag} onDragStart={event => onDragStart(event, square)} />}
+          {isTarget && <span className={piece ? "legal-capture" : "target-dot"} />}
+          {canRemove && <span className="remove-mark">×</span>}
+          {ci === 0 && <span className="square-coord rank">{8-ri}</span>}
+          {ri === 7 && <span className="square-coord file">{"abcdefgh"[ci]}</span>}
+        </button>;
+      }))}</div></div>
+    </div><aside className="side-card bot-status"><span className="eyebrow">TURN CARD</span><div className={`drawn-card ${card?.type || ""}`}><span>{card?.name || (active === "bot" ? "BOT THINKING" : "DRAWING…")}</span><small>{card?.type === "number" ? `${movesLeft} move(s) left` : card?.type === "remove" ? `Remove ${removeLeft} piece(s), then move` : card?.type === "reverse" ? "Swap colors · no move" : `Shuffled deck · ${deckCount} left`}</small></div><p className="muted-note">{winner ? winner === "human" ? "You won the match!" : winner === "bot" ? "The bot won this match." : "The match ended in a draw." : notice}</p>{removeMode && <p className="muted-note">Highlighted opposing pieces can be removed. Kings are protected.</p>}{winner && <button className="primary-button" onClick={restart}>PLAY AGAIN</button>}</aside></div>
+  </section>;
 }
