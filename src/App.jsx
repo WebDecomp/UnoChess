@@ -124,7 +124,7 @@ function App() {
       const {data,error}=await supabase.rpc("create_game_room",{p_invite_code:code,p_game_data:initial.state,p_hand:initial.hand});
       if(error) throw error;
       const row=Array.isArray(data)?data[0]:data;
-      setRoom(row);setGameData(row.game_data);setGame(new Chess(row.game_data.fen));setMyHand(nextHand);setMyHand(initial.hand);setRoomCode(code);
+      setRoom(row);setGameData(row.game_data);setGame(new Chess(row.game_data.fen));setMyHand(initial.hand);setRoomCode(code);
       setNotice("Room created. Share the code with your opponent.");
     } catch(e){setNotice(e.message || "Could not create room.");}
     finally{setBusy(false);}
@@ -155,7 +155,7 @@ function App() {
       if(error) throw error;
       const row=Array.isArray(data)?data[0]:data;
       if(!row) throw new Error("Turn was not saved. Refresh and try again.");
-      setRoom(row);setGameData(row.game_data);setGame(new Chess(row.game_data.fen));
+      setRoom(row);setGameData(row.game_data);setGame(new Chess(row.game_data.fen));setMyHand(nextHand);
       setSelected(null);setSelectedCard(null);
       setNotice(finished?"Checkmate! The match is over.":"Move saved. Waiting for the other player.");
     } catch(e){setNotice(e.message || "Could not save move.");}
