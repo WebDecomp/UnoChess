@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Chess } from "chess.js";
 
-const GLYPHS={w:{k:"♔",q:"♕",r:"♖",b:"♗",n:"♘",p:"♙"},b:{k:"♚",q:"♛",r:"♜",b:"♝",n:"♞",p:"♟"}};
 const opposite=c=>c==="w"?"b":"w";
 function drawCard(){const n=Math.floor(Math.random()*10);const roll=Math.random();return roll<.12?{type:"remove",name:"REMOVE 2",moves:1}:roll<.24?{type:"reverse",name:"REVERSE",moves:0}:{type:"number",name:String(n),moves:n};}
 function setSide(chess,color){const f=chess.fen().split(" ");f[1]=color;f[3]="-";return new Chess(f.join(" "));}
