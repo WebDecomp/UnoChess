@@ -162,7 +162,7 @@ function App() {
       if(!row)throw new Error("Turn was not saved. Refresh and try again.");
       const {data:handRow,error:handError}=await supabase.from("game_hands").select("hand").eq("room_id",row.id).eq("player_id",user.id).single();
       if(handError)throw handError;
-      setRoom(row);setGameData(row.game_data);setGame(new Chess(row.game_data.fen));setMyCard(handRow.hand?.[0]||null);
+      setRoom(row);setGameData(row.game_data);setGame(new Chess(row.game_data.fen));setMyHand(handRow.hand||[]);setMyCard(null);
       setSelected(null);setRemoved([]);
       setNotice(finished?(nextState.winner===user.id?"You won!":"Game over."):"Turn complete. Waiting for the next card.");
     }catch(e){resolvingCardId.current=null;setNotice(e.message||"Could not save turn.");}
