@@ -44,7 +44,13 @@ function chooseBotMove(chess, color) {
   return position;
 }
 export default function BotGame({ displayName, onExit }) {
-  const deckRef = useRef(makeDeck());\n  const engineRef = useRef(null);\n  const engineReadyRef = useRef(false);\n  const enginePendingRef = useRef(null);\n  const [elo, setElo] = useState(1200);\n  const [arrows, setArrows] = useState([]);\n  const arrowStartRef = useRef(null);
+  const deckRef = useRef(makeDeck());
+  const engineRef = useRef(null);
+  const engineReadyRef = useRef(false);
+  const enginePendingRef = useRef(null);
+  const [elo, setElo] = useState(1200);
+  const [arrows, setArrows] = useState([]);
+  const arrowStartRef = useRef(null);
   const startingHands = useRef(null);
   if (!startingHands.current) startingHands.current = { human: dealCards(deckRef.current, 10), bot: dealCards(deckRef.current, 10) };
   const humanDrawnForTurn = useRef(false);
@@ -73,7 +79,40 @@ export default function BotGame({ displayName, onExit }) {
   const [winner, setWinner] = useState(null);
   const [lastMove, setLastMove] = useState(null);
   const [thinking, setThinking] = useState(false);
-  const botColor = opposite(humanColor);\n  useEffect(() => {\n    let mounted = true;\n    let engine;\n    (async () => {\n      try {\n        engine = await Stockfish();\n        if (!mounted) { engine?.terminate?.(); return; }\n        engineRef.current = engine;\n        engine.onmessage = event => {\n          const message = typeof event === "string" ? event : event?.data || "";\n          if (message === "uciok") engine.postMessage("isready");\n          if (message === "readyok") engineReadyRef.current = true;\n          if (message.startsWith("bestmove ") && enginePendingRef.current) {\n            const resolve = enginePendingRef.current; enginePendingRef.current = null; resolve(message.split(/\\s+/)[1]);\n          }\n        };\n        engine.postMessage("uci");\n      } catch (error) { console.error("Stockfish could not start:", error); }\n    })();\n    return () => { mounted = false; engineReadyRef.current = false; engine?.terminate?.(); engineRef.current = null; };\n  }, []);\n  function askStockfish(position, color) {\n    return new Promise(resolve => {\n      const engine = engineRef.current;\n      if (!engine || !engineReadyRef.current || enginePendingRef.current) { resolve(null); return; }\n      enginePendingRef.current = resolve;\n      engine.postMessage("setoption name UCI_LimitStrength value true");\n      engine.postMessage(`setoption name UCI_Elo value ${elo}`);\n      engine.postMessage(`position fen ${withTurn(position, color, false).fen()}`);\n      engine.postMessage("go movetime 900");\n      setTimeout(() => { if (enginePendingRef.current === resolve) { enginePendingRef.current = null; resolve(null); } }, 5000);\n    });\n  }
+  const botColor = opposite(humanColor);
+  useEffect(() => {
+    let mounted = true;
+    let engine;
+    (async () => {
+      try {
+        engine = await Stockfish();
+        if (!mounted) { engine?.terminate?.(); return; }
+        engineRef.current = engine;
+        engine.onmessage = event => {
+          const message = typeof event === "string" ? event : event?.data || "";
+          if (message === "uciok") engine.postMessage("isready");
+          if (message === "readyok") engineReadyRef.current = true;
+          if (message.startsWith("bestmove ") && enginePendingRef.current) {
+            const resolve = enginePendingRef.current; enginePendingRef.current = null; resolve(message.split(/\\s+/)[1]);
+          }
+        };
+        engine.postMessage("uci");
+      } catch (error) { console.error("Stockfish could not start:", error); }
+    })();
+    return () => { mounted = false; engineReadyRef.current = false; engine?.terminate?.(); engineRef.current = null; };
+  }, []);
+  function askStockfish(position, color) {
+    return new Promise(resolve => {
+      const engine = engineRef.current;
+      if (!engine || !engineReadyRef.current || enginePendingRef.current) { resolve(null); return; }
+      enginePendingRef.current = resolve;
+      engine.postMessage("setoption name UCI_LimitStrength value true");
+      engine.postMessage(`setoption name UCI_Elo value ${elo}`);
+      engine.postMessage(`position fen ${withTurn(position, color, false).fen()}`);
+      engine.postMessage("go movetime 900");
+      setTimeout(() => { if (enginePendingRef.current === resolve) { enginePendingRef.current = null; resolve(null); } }, 5000);
+    });
+  }
   const removeMode = active === "human" && removeLeft > 0;
   const legalMoves = useMemo(() => {
     if (active !== "human" || !card || winner || removeMode) return [];
