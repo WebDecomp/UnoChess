@@ -191,7 +191,7 @@ function App() {
   async function resolveCard(){
     if(!myTurn||!card||busy||gameData.cardResolved)return;
     const next=structuredClone(gameData);
-    next.cardResolved=true;
+    next.cardResolved=true;next.lastCardId=card.id;next.currentCard=card;setGameData(next);
     if(card.type==="reverse"){
       const old=next.whitePlayerId;next.whitePlayerId=next.blackPlayerId;next.blackPlayerId=old;
       next.discard=[...(next.discard||[]),card];next.currentCard=null;next.movesRemaining=0;
@@ -227,9 +227,13 @@ function App() {
     setSelected(null);
   }
   useEffect(()=>{
-    if(myTurn&&card&&!gameData?.cardResolved&&!busy)resolveCard();
+    if(myTurn&&card&&gameData&&gameData.lastCardId!==card.id){
+      setGameData({...gameData,cardResolved:false,currentCard:card,lastCardId:card.id});
+      return;
+    }
+    if(myTurn&&card&&gameData?.lastCardId===card.id&&!gameData.cardResolved&&!busy)resolveCard();
     // A newly drawn card is resolved automatically at the start of the player's turn.
-  },[myTurn,card?.id,gameData?.cardResolved]);
+  },[myTurn,card?.id,gameData?.lastCardId,gameData?.cardResolved,busy]);
   function resetToLobby(){setRoom(null);setGameData(null);setMyCard(null);setSelected(null);setRemoved([]);setRoomCode("");setGame(new Chess());setNotice("Create a room or join a friend's room to start playing.");}
   const copyCode=()=>{navigator.clipboard?.writeText(roomCode);setNotice(`Room code ${roomCode} copied.`);};
   const winnerText=room?.status==="finished"?(gameData?.winner===user?.id?"You won!":"You lost"):"";
