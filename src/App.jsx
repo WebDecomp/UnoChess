@@ -155,7 +155,7 @@ function App() {
       if(handError) throw handError;
       setRoom(row);setGameData(row.game_data);setGame(new Chess(row.game_data.fen));setMyHand(handRow.hand || []);
       setSelected(null);setSelectedCard(null);
-      setNotice(finished?"Checkmate! The match is over.":"Move saved. Waiting for the other player.");
+      setNotice(finished?"You won! The match is over.":"Move saved. Waiting for the other player.");
     } catch(e){setGame(new Chess(room.game_data.fen));setNotice(e.message || "Could not save move.");}
     finally{setBusy(false);}
   }
@@ -208,7 +208,7 @@ function App() {
         <div className="join-row"><input placeholder="ENTER INVITE CODE" aria-label="Invite code" value={roomInput} onChange={e=>setRoomInput(e.target.value.toUpperCase())}/><button disabled={busy || !roomInput.trim()} onClick={joinRoom}>JOIN</button></div>
         {!isSupabaseConfigured && <p className="muted-note">Supabase environment variables are required to play online.</p>}
       </div>
-      <div className="side-card rules-card"><span className="eyebrow">HOW TO PLAY</span><h2>Chess rules. UNO twists.</h2><ul><li>Move one chess piece each turn.</li><li>You can play one matching UNO card with your move.</li><li>Draw one card after each turn.</li><li>Checkmate wins. Empty your hand to win too.</li></ul></div>
+      <div className="side-card rules-card"><span className="eyebrow">HOW TO PLAY</span><h2>Chess rules. UNO twists.</h2><ul><li>Move one chess piece each turn.</li><li>You can play one matching UNO card with your move.</li><li>If you don't play a card, draw one.</li><li>Checkmate wins. Empty your hand to win too.</li></ul></div>
     </section> : <>
       <div className="match-bar"><div><span className="eyebrow">PRIVATE MATCH</span><strong>{roomCode}</strong><button className="copy-button" onClick={copyCode}>COPY CODE</button></div><span className="turn-pill"><i/>{myTurn?"YOUR TURN":room.status==="waiting"?"WAITING FOR PLAYER":"OPPONENT'S TURN"}</span></div>
       <section className="game-layout">
