@@ -74,7 +74,7 @@ export default function BotGame({ displayName, onExit }) {
 
   function endOrContinue(position, remaining) {
     const end = getEndMessage(position, humanColor);
-    if (end) { setGame(position); setWinner(end.includes("you win") ? "human" : end.includes("bot wins") ? "bot" : "draw"); setNotice(end); setRescueAvailable(hand.some(item => item.type === "reverse")); setCard(null); setMovesLeft(0); setRemoveLeft(0); setThinking(false); return; }
+    if (end) { setGame(position); setWinner(end.includes("you win") ? "human" : end.includes("bot wins") ? "bot" : "draw"); setNotice(end); setRescueAvailable(false); setCard(null); setMovesLeft(0); setRemoveLeft(0); setThinking(false); return; }
     if (remaining > 0) {
       const sameSide = withTurn(position, humanColor);
       setGame(sameSide); setMovesLeft(remaining); setSelected(null);
@@ -176,7 +176,7 @@ export default function BotGame({ displayName, onExit }) {
       setGame(position); setLastMove(null);
       if (end) {
         setWinner(end.includes("you win") ? "human" : end.includes("bot wins") ? "bot" : "draw");
-        setNotice(end); setCard(null); setThinking(false); return;
+        setNotice(end); setRescueAvailable(end.includes("bot wins") && hand.some(item => item.type === "reverse")); setCard(null); setThinking(false); return;
       }
       setGame(withTurn(position, humanColor, false));
       setNotice(`Bot completed its ${next.name} card (${completed} move(s)). Your turn is next.`);
