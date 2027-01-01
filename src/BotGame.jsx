@@ -19,8 +19,8 @@ function withTurn(chess, color, clearEnPassant = true) {
   if (clearEnPassant) fields[3] = "-";
   return new Chess(fields.join(" "));
 }
-function getEndMessage(chess) {
-  if (chess.isCheckmate()) return chess.turn() === "w" ? "Checkmate — bot wins." : "Checkmate — you win!";
+function getEndMessage(chess, humanColor) {
+  if (chess.isCheckmate()) return chess.turn() === humanColor ? "Checkmate — bot wins." : "Checkmate — you win!";
   if (chess.isStalemate()) return "Draw — stalemate.";
   if (chess.isDraw()) return "Draw — the game is drawn.";
   return null;
@@ -68,7 +68,7 @@ export default function BotGame({ displayName, onExit }) {
   const board = useMemo(() => game.board(), [game]);
 
   function endOrContinue(position, remaining) {
-    const end = getEndMessage(position);
+    const end = getEndMessage(position, humanColor);
     if (end) { setGame(position); setWinner(end.includes("you win") ? "human" : end.includes("bot wins") ? "bot" : "draw"); setNotice(end); setCard(null); setMovesLeft(0); setRemoveLeft(0); setThinking(false); return; }
     if (remaining > 0) {
       const sameSide = withTurn(position, humanColor);
