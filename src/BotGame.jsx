@@ -247,6 +247,7 @@ export default function BotGame({ displayName, onExit }) {
   }, [active, card, winner, game, humanColor, botColor, botHand]);
 
   function chooseSquare(square) {
+    setArrows([]);
     if (active !== "human" || winner || !card || thinking) return;
     if (removeMode) {
       const piece = game.get(square);
@@ -290,13 +291,18 @@ export default function BotGame({ displayName, onExit }) {
       endOrContinue(next, movesLeft - 1);
     }
   }
+  function resign() {
+    if (winner || !window.confirm("Resign this match? The bot will win.")) return;
+    setWinner("bot"); setRescueAvailable(false); setCard(null); setMovesLeft(0); setRemoveLeft(0); setSelected(null); setThinking(false);
+    setNotice("You resigned. The bot wins.");
+  }
   function restart() {
     deckRef.current = makeDeck(); humanDrawnForTurn.current = false; setDeckCount(80); setGame(new Chess()); setHumanColor("w"); setActive("human");
     setHand(dealCards(deckRef.current, 10)); setBotHand(dealCards(deckRef.current, 10)); setHumanRefills(0); setBotRefills(0); historyRef.current=[]; setRescueAvailable(false); setSkipHumanTurn(false); setCard(null); setMovesLeft(0); setRemoveLeft(0); setSelected(null); setWinner(null); setLastMove(null);
     setArrows([]); setNotice("New match. Your first card will be drawn automatically.");
   }
   return <section className="bot-mode">
-    <div className="bot-heading"><div><span className="eyebrow">SOLO PRACTICE</span><h2>Play vs Bot</h2><p className="muted-note">You: {displayName} · Opponent: UnoChess Bot</p></div><button className="quiet-button" onClick={onExit}>Back to lobby</button></div>
+    <div className="bot-heading"><div><span className="eyebrow">SOLO PRACTICE</span><h2>Play vs Bot</h2><p className="muted-note">You: {displayName} · Opponent: UnoChess Bot</p></div><div style={{display:"flex",gap:8}}><button className="quiet-button" onClick={resign} disabled={!!winner}>Resign</button><button className="quiet-button" onClick={onExit}>Back to lobby</button></div></div>
     <div className="bot-layout"><div className="board-panel"><div className="panel-heading"><h2>Chessboard</h2><span className="turn-pill">{active === "human" ? "YOUR TURN" : "BOT TURN"} · {humanColor === "w" ? "WHITE" : "BLACK"} CONTROL</span></div>
       <div className="board-frame"><div className="rank-labels">{[8,7,6,5,4,3,2,1].map(n => <span key={n}>{n}</span>)}</div><div className="chessboard" onContextMenu={event => event.preventDefault()} onPointerDown={event => { if (event.button !== 2) return; const square = event.target.closest("[data-square]")?.dataset.square; if (!square) return; event.preventDefault(); arrowStartRef.current = square; event.currentTarget.setPointerCapture?.(event.pointerId); }} onPointerUp={event => { const from = arrowStartRef.current; if (!from) return; arrowStartRef.current = null; const rect = event.currentTarget.getBoundingClientRect(); const col = Math.max(0, Math.min(7, Math.floor((event.clientX - rect.left) / rect.width * 8))); const row = Math.max(0, Math.min(7, Math.floor((event.clientY - rect.top) / rect.height * 8))); const target = event.currentTarget.querySelectorAll("[data-square]")[row * 8 + col]?.dataset.square; if (target && target !== from) setArrows(current => current.some(a => a.from === from && a.to === target) ? current.filter(a => !(a.from === from && a.to === target)) : [...current.filter(a => !(a.from === from && a.to === target)), { from, to: target }]); }}>{Array.from({ length: 8 }, (_, displayRi) => Array.from({ length: 8 }, (_, displayCi) => {
         const ri = humanColor === "b" ? 7 - displayRi : displayRi;
