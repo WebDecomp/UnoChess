@@ -47,7 +47,7 @@ export default function BotGame({ displayName, onExit }) {
   const engineRef = useRef(null);
   const engineReadyRef = useRef(false);
   const enginePendingRef = useRef(null);
-  const [elo, setElo] = useState(1200);
+  const [elo, setElo] = useState(1320);
   const [arrows, setArrows] = useState([]);
   const arrowStartRef = useRef(null);
   const startingHands = useRef(null);
