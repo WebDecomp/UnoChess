@@ -36,7 +36,8 @@ function freshState() {
   const deck = makeDeck();
   const hand = [];
   for (let i=0;i<7;i++) hand.push(deck.pop());
-  const first = deck.pop();
+  let first = deck.pop();
+  if(first.color==="wild") first={...first,color:"red"};
   return {state:{fen:new Chess().fen(),deck,discard:[first],activeColor:first.color,activeSymbol:first.name,winner:null,lastMove:null,log:["Game created. White moves first."]},hand};
 }
 function cardPlayable(card, state) {
@@ -131,12 +132,12 @@ function App() {
   async function joinRoom() {
     setBusy(true);
     try {
-      await ensureUser();
+      const player=await ensureUser();
       const {data,error}=await supabase.rpc("join_game_room",{p_invite_code:roomInput.trim().toUpperCase()});
       if(error) throw error;
       const row=Array.isArray(data)?data[0]:data;
       if(!row) throw new Error("Room not found or already full.");
-      const {data:handRow,error:handError}=await supabase.from("game_hands").select("hand").eq("room_id",row.id).eq("player_id",user.id).single();
+      const {data:handRow,error:handError}=await supabase.from("game_hands").select("hand").eq("room_id",row.id) .eq("player_id",player.id).single();
       if(handError) throw handError;
       setRoom(row);setGameData(row.game_data);setGame(new Chess(row.game_data.fen));setMyHand(handRow.hand || []);setRoomCode(row.invite_code);
       setNotice("Joined the match. White moves first.");
@@ -181,9 +182,7 @@ function App() {
         if(applied.skip) nextTurn=user.id;
       } catch(e){setNotice(e.message);return;}
     }
-    const drawn=drawCards(next,nextHand,1);
-    Object.assign(next,drawn.state);
-    nextHand=drawn.hand;
+    if(nextHand.length){const drawn=drawCards(next,nextHand,1);Object.assign(next,drawn.state);nextHand=drawn.hand;}
     const finished=nextGame.isCheckmate() || next.winner;
     if(nextGame.isCheckmate()) next.winner=user.id;
     setGame(nextGame);
