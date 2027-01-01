@@ -18,27 +18,13 @@ function makeDeck() {
   for (let i=0;i<4;i++) deck.push({id:uid(),color:"wild",name:"WILD"},{id:uid(),color:"wild",name:"WILD DRAW FOUR"});
   return deck.sort(() => Math.random() - .5);
 }
-function drawCards(state, hand, count=1) {
-  const next = structuredClone(state);
-  const nextHand = [...hand];
-  for (let i=0;i<count;i++) {
-    if (!next.deck.length && next.discard.length > 1) {
-      const top = next.discard.pop();
-      next.deck = next.discard.splice(0).sort(() => Math.random() - .5);
-      next.discard = top ? [top] : [];
-    }
-    const card = next.deck.pop();
-    if (card) nextHand.push(card);
-  }
-  return {state:next,hand:nextHand};
-}
 function freshState() {
   const deck = makeDeck();
   const hand = [];
   for (let i=0;i<7;i++) hand.push(deck.pop());
   let first = deck.pop();
   if(first.color==="wild") first={...first,color:"red"};
-  return {state:{fen:new Chess().fen(),deck,discard:[first],activeColor:first.color,activeSymbol:first.name,winner:null,lastMove:null,log:["Game created. White moves first."]},hand};
+  return {state:{fen:new Chess().fen(),discard:[first],activeColor:first.color,activeSymbol:first.name,winner:null,lastMove:null,log:["Game created. White moves first."]},hand,deck};
 }
 function cardPlayable(card, state) {
   return card.color === "wild" || card.color === state.activeColor || card.name === state.activeSymbol;
@@ -121,7 +107,7 @@ function App() {
       const player=await ensureUser();
       const code=uid();
       const initial=freshState();
-      const {data,error}=await supabase.rpc("create_game_room",{p_invite_code:code,p_game_data:initial.state,p_hand:initial.hand});
+      const {data,error}=await supabase.rpc("create_game_room",{p_invite_code:code,p_game_data:initial.state,p_hand:initial.hand,p_deck:initial.deck});
       if(error) throw error;
       const row=Array.isArray(data)?data[0]:data;
       setRoom(row);setGameData(row.game_data);setGame(new Chess(row.game_data.fen));setMyHand(initial.hand);setRoomCode(code);
@@ -150,18 +136,20 @@ function App() {
     } catch(e){setNotice(e.message || "Could not join room.");}
     finally{setBusy(false);}
   }
-  async function commitTurn(nextState,nextTurn,nextHand,drawOpponent=0,finished=false) {
+  async function commitTurn(nextState,nextTurn,nextHand,drawOpponent=0,drawSelf=false,finished=false) {
     if (!room || !user) return;
     setBusy(true);
     try {
       const {data,error}=await supabase.rpc("submit_game_turn",{
         p_room_id:room.id,p_expected_version:room.version,p_game_data:nextState,
-        p_next_turn:nextTurn,p_my_hand:nextHand,p_opponent_draw_count:drawOpponent,p_status:finished?"finished":"active"
+        p_next_turn:nextTurn,p_my_hand:nextHand,p_opponent_draw_count:drawOpponent,p_draw_self:drawSelf,p_status:finished?"finished":"active"
       });
       if(error) throw error;
       const row=Array.isArray(data)?data[0]:data;
       if(!row) throw new Error("Turn was not saved. Refresh and try again.");
-      setRoom(row);setGameData(row.game_data);setGame(new Chess(row.game_data.fen));setMyHand(nextHand);
+      const {data:handRow,error:handError}=await supabase.from("game_hands").select("hand").eq("room_id",row.id).eq("player_id",user.id).single();
+      if(handError) throw handError;
+      setRoom(row);setGameData(row.game_data);setGame(new Chess(row.game_data.fen));setMyHand(handRow.hand || []);
       setSelected(null);setSelectedCard(null);
       setNotice(finished?"Checkmate! The match is over.":"Move saved. Waiting for the other player.");
     } catch(e){setGame(new Chess(room.game_data.fen));setNotice(e.message || "Could not save move.");}
@@ -188,11 +176,11 @@ function App() {
         if(applied.skip) nextTurn=user.id;
       } catch(e){setNotice(e.message);return;}
     }
-    if(!selectedCard){const drawn=drawCards(next,nextHand,1);Object.assign(next,drawn.state);nextHand=drawn.hand;}
+    const drawSelf=!selectedCard;
     const finished=nextGame.isCheckmate() || next.winner;
     if(nextGame.isCheckmate() || next.winner) next.winner=user.id;
     setGame(nextGame);
-    await commitTurn(next,nextTurn,nextHand,opponentDraw,!!finished);
+    await commitTurn(next,nextTurn,nextHand,opponentDraw,drawSelf,!!finished);
   }
   function onSquare(square) {
     if(!room || !myTurn || busy) return;
