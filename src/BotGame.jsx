@@ -26,7 +26,7 @@ function getEndMessage(chess, humanColor) {
   return null;
 }
 function chooseBotMove(chess, color) {
-  const position = withTurn(chess, color);
+  const position = withTurn(chess, color, false);
   const moves = position.moves({ verbose: true });
   if (!moves.length) return null;
   // Prefer captures and checks, while retaining some unpredictability.
@@ -107,7 +107,7 @@ export default function BotGame({ displayName, onExit }) {
       setNotice("REMOVE 2: choose two bot pieces. Then you get one chess move.");
     } else if (next.moves === 0) {
       setNotice("You drew 0. No chess moves this turn.");
-      setGame(current => withTurn(current, botColor));
+      setGame(current => withTurn(current, botColor, false));
       setCard(null); setActive("bot");
     } else {
       setMovesLeft(next.moves);
