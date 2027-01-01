@@ -288,7 +288,7 @@ function App() {
     next.currentCard=null;next.movesRemaining=0;next.removalCount=0;
     addLog(next,`${displayName} resigned. ${myColor==="w"?"Black":"White"} wins.`);
     next.fen=game.fen();
-    await commitTurn(game,next,true);
+    await commitTurn(next,opponentId,true);
     setNotice("You resigned. Your opponent wins.");
   }
   function resetToLobby(){setRoom(null);setGameData(null);setMyCard(null);setMyHand([]);setSelected(null);setRemoved([]);setRoomCode("");setGame(new Chess());setNotice("Create a room or join a friend's room to start playing.");}
