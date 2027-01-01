@@ -35,6 +35,8 @@ function chooseBotMove(chess, color) {
 }
 export default function BotGame({ displayName, onExit }) {
   const deckRef = useRef(makeDeck());
+  const startingHands = useRef(null);
+  if (!startingHands.current) startingHands.current = { human: deckRef.current.splice(-10), bot: deckRef.current.splice(-10) };
   const humanDrawnForTurn = useRef(false);
   const [humanRefills, setHumanRefills] = useState(0);
   const [botRefills, setBotRefills] = useState(0);
