@@ -151,7 +151,7 @@ function App() {
     try{
       const {data,error}=await supabase.rpc("submit_game_turn",{
         p_room_id:room.id,p_expected_version:room.version,p_game_data:nextState,
-        p_next_turn:nextTurn,p_my_hand:myHand,p_opponent_draw_count:finished?0:1,p_draw_self:false,p_status:finished?"finished":"active"
+        p_next_turn:nextTurn,p_my_hand:myHand,p_opponent_draw_count:0,p_draw_self:false,p_status:finished?"finished":"active"
       });
       if(error)throw error;
       const row=Array.isArray(data)?data[0]:data;
