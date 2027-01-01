@@ -23,7 +23,11 @@ function freshState() {
   const hand = [];
   for (let i=0;i<7;i++) hand.push(deck.pop());
   let first = deck.pop();
-  if(first.color==="wild") first={...first,color:"red"};
+  while(first.color==="wild" || !/^\\d$/.test(first.name)) {
+    deck.unshift(first);
+    deck.sort(() => Math.random() - .5);
+    first = deck.pop();
+  }
   return {state:{fen:new Chess().fen(),discard:[first],activeColor:first.color,activeSymbol:first.name,winner:null,lastMove:null,log:["Game created. White moves first."]},hand,deck};
 }
 function cardPlayable(card, state) {
