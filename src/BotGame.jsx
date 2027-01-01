@@ -144,7 +144,7 @@ export default function BotGame({ displayName, onExit }) {
   useEffect(() => {
     if (active !== "bot" || card || winner) return;
     setThinking(true);
-    const timer = setTimeout(() => {
+    const timer = setTimeout(async () => {
       let available = [...botHand];
       if (!available.length) { if (botRefills >= 5) { setWinner("human"); setNotice("The bot ran out of cards after its fifth refill. You win!"); setThinking(false); return; } available = dealCards(deckRef.current, 5, available); setBotRefills(value => value + 1); }
       const next = available[Math.floor(Math.random() * available.length)];
