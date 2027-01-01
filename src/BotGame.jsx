@@ -41,7 +41,7 @@ export default function BotGame({ displayName, onExit }) {
   const [rescueAvailable, setRescueAvailable] = useState(false);
   const [skipHumanTurn, setSkipHumanTurn] = useState(false);
   const historyRef = useRef([]);
-  const [deckCount, setDeckCount] = useState(100);
+  const [deckCount, setDeckCount] = useState(80);
   const drawCard = () => {
     if (!deckRef.current.length) deckRef.current = makeDeck();
     const card = deckRef.current.pop();
@@ -52,8 +52,8 @@ export default function BotGame({ displayName, onExit }) {
   const [humanColor, setHumanColor] = useState("w");
   const [active, setActive] = useState("human");
   const [card, setCard] = useState(null);
-  const [hand, setHand] = useState([]);
-  const [botHand, setBotHand] = useState([]);
+  const [hand, setHand] = useState(() => deckRef.current.splice(-10));
+  const [botHand, setBotHand] = useState(() => deckRef.current.splice(-10));
   const [movesLeft, setMovesLeft] = useState(0);
   const [removeLeft, setRemoveLeft] = useState(0);
   const [selected, setSelected] = useState(null);
@@ -83,15 +83,16 @@ export default function BotGame({ displayName, onExit }) {
     }
   }
 
-  // One mandatory card is drawn automatically whenever control passes to the human.
   useEffect(() => {
-    if (active !== "human") { humanDrawnForTurn.current = false; return; }
-    if (winner || humanDrawnForTurn.current) return;
-    humanDrawnForTurn.current = true;
+    if (active !== "human" || winner) return;
     if (skipHumanTurn) { setSkipHumanTurn(false); setNotice("Your turn was skipped by the checkmate Reverse penalty."); setActive("bot"); return; }
-    setHand(current => { if (current.length) return [...current, drawCard()]; if (humanRefills >= 5) { setWinner("bot"); setNotice("You ran out of cards after your fifth refill. The bot wins."); return current; } setHumanRefills(value => value + 1); setNotice("Your hand was empty. You received 5 refill cards."); return Array.from({length:5}, () => drawCard()).filter(Boolean); });
-    setSelected(null);
-  }, [active, winner]);
+    if (!hand.length) {
+      if (humanRefills >= 5) { setWinner("bot"); setNotice("You ran out of cards after your fifth refill. The bot wins."); return; }
+      setHand(Array.from({length:5}, () => drawCard()).filter(Boolean));
+      setHumanRefills(value => value + 1);
+      setNotice(`Hand empty: refill ${humanRefills + 1}/5 (5 cards).`);
+    }
+  }, [active, winner, hand.length]);
 
   function playCard(next) {
     if (active !== "human" || card || winner || !hand.some(item => item.id === next.id)) return;
@@ -134,7 +135,6 @@ export default function BotGame({ displayName, onExit }) {
     const timer = setTimeout(() => {
       let available = [...botHand];
       if (!available.length) { if (botRefills >= 5) { setWinner("human"); setNotice("The bot ran out of cards after its fifth refill. You win!"); setThinking(false); return; } available = Array.from({length:5}, () => drawCard()).filter(Boolean); setBotRefills(value => value + 1); }
-      available.push(drawCard());
       const next = available[Math.floor(Math.random() * available.length)];
       setBotHand(available.filter(item => item.id !== next.id));
       setCard(next);
@@ -164,6 +164,7 @@ export default function BotGame({ displayName, onExit }) {
       for (let i = 0; i < count; i++) {
         const moved = chooseBotMove(position, color);
         if (!moved) break;
+        historyRef.current.push(position.fen());
         position = moved; completed++;
         const end = getEndMessage(position, humanColor);
         if (end) break;
@@ -227,7 +228,7 @@ export default function BotGame({ displayName, onExit }) {
     }
   }
   function restart() {
-    deckRef.current = makeDeck(); humanDrawnForTurn.current = false; setDeckCount(100); setGame(new Chess()); setHumanColor("w"); setActive("human");
+    deckRef.current = makeDeck(); humanDrawnForTurn.current = false; setDeckCount(80); setGame(new Chess()); setHumanColor("w"); setActive("human");
     setHand(Array.from({length:10}, () => drawCard()).filter(Boolean)); setBotHand(Array.from({length:10}, () => drawCard()).filter(Boolean)); setHumanRefills(0); setBotRefills(0); historyRef.current=[]; setRescueAvailable(false); setSkipHumanTurn(false); setCard(null); setMovesLeft(0); setRemoveLeft(0); setSelected(null); setWinner(null); setLastMove(null);
     setNotice("New match. Your first card will be drawn automatically.");
   }
