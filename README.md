@@ -31,7 +31,7 @@ In Supabase Dashboard, enable **Anonymous Sign-Ins** under Authentication → Si
 - Number cards match by color or number. Action cards match by color or symbol. Wild cards can always be played.
 - Skip and Reverse skip the opponent in this two-player game, giving the current player another move.
 - Draw Two and Wild Draw Four make the opponent draw cards and skip their next turn.
-- Each player draws one card after a turn unless they emptied their hand.
+- If you do not play a card, draw one card after your chess move. Playing a card replaces that draw.
 - Checkmate or emptying your hand wins the match.
 
 ## Build
