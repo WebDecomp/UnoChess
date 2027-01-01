@@ -85,7 +85,7 @@ export default function BotGame({ displayName, onExit }) {
     if (next.type === "reverse") {
       const newHumanColor = opposite(humanColor);
       setHumanColor(newHumanColor);
-      setGame(current => withTurn(current, newHumanColor));
+      setGame(current => withTurn(current, active === "human" ? opposite(newHumanColor) : newHumanColor, false));
       setNotice(`REVERSE! You now control ${newHumanColor === "w" ? "White" : "Black"}. No move this turn.`);
       setCard(null);
       setActive("bot");
@@ -119,7 +119,7 @@ export default function BotGame({ displayName, onExit }) {
         setCard(null); setThinking(false); setActive("human"); return;
       }
       if (next.type === "number" && next.moves === 0) {
-        setGame(withTurn(position, humanColor));
+        setGame(withTurn(position, humanColor, false));
         setNotice("Bot drew 0. Your turn is next.");
         setCard(null); setThinking(false); setActive("human"); return;
       }
