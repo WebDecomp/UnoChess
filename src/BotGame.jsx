@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Chess } from "chess.js";
+import Stockfish from "stockfish";
 
 const opposite = color => color === "w" ? "b" : "w";
 function makeDeck() {
@@ -43,7 +44,7 @@ function chooseBotMove(chess, color) {
   return position;
 }
 export default function BotGame({ displayName, onExit }) {
-  const deckRef = useRef(makeDeck());
+  const deckRef = useRef(makeDeck());\n  const engineRef = useRef(null);\n  const engineReadyRef = useRef(false);\n  const enginePendingRef = useRef(null);\n  const [elo, setElo] = useState(1200);\n  const [arrows, setArrows] = useState([]);\n  const arrowStartRef = useRef(null);
   const startingHands = useRef(null);
   if (!startingHands.current) startingHands.current = { human: dealCards(deckRef.current, 10), bot: dealCards(deckRef.current, 10) };
   const humanDrawnForTurn = useRef(false);
@@ -72,7 +73,7 @@ export default function BotGame({ displayName, onExit }) {
   const [winner, setWinner] = useState(null);
   const [lastMove, setLastMove] = useState(null);
   const [thinking, setThinking] = useState(false);
-  const botColor = opposite(humanColor);
+  const botColor = opposite(humanColor);\n  useEffect(() => {\n    let mounted = true;\n    let engine;\n    (async () => {\n      try {\n        engine = await Stockfish();\n        if (!mounted) { engine?.terminate?.(); return; }\n        engineRef.current = engine;\n        engine.onmessage = event => {\n          const message = typeof event === "string" ? event : event?.data || "";\n          if (message === "uciok") engine.postMessage("isready");\n          if (message === "readyok") engineReadyRef.current = true;\n          if (message.startsWith("bestmove ") && enginePendingRef.current) {\n            const resolve = enginePendingRef.current; enginePendingRef.current = null; resolve(message.split(/\\s+/)[1]);\n          }\n        };\n        engine.postMessage("uci");\n      } catch (error) { console.error("Stockfish could not start:", error); }\n    })();\n    return () => { mounted = false; engineReadyRef.current = false; engine?.terminate?.(); engineRef.current = null; };\n  }, []);\n  function askStockfish(position, color) {\n    return new Promise(resolve => {\n      const engine = engineRef.current;\n      if (!engine || !engineReadyRef.current || enginePendingRef.current) { resolve(null); return; }\n      enginePendingRef.current = resolve;\n      engine.postMessage("setoption name UCI_LimitStrength value true");\n      engine.postMessage(`setoption name UCI_Elo value ${elo}`);\n      engine.postMessage(`position fen ${withTurn(position, color, false).fen()}`);\n      engine.postMessage("go movetime 900");\n      setTimeout(() => { if (enginePendingRef.current === resolve) { enginePendingRef.current = null; resolve(null); } }, 5000);\n    });\n  }
   const removeMode = active === "human" && removeLeft > 0;
   const legalMoves = useMemo(() => {
     if (active !== "human" || !card || winner || removeMode) return [];
@@ -241,12 +242,12 @@ export default function BotGame({ displayName, onExit }) {
   function restart() {
     deckRef.current = makeDeck(); humanDrawnForTurn.current = false; setDeckCount(80); setGame(new Chess()); setHumanColor("w"); setActive("human");
     setHand(dealCards(deckRef.current, 10)); setBotHand(dealCards(deckRef.current, 10)); setHumanRefills(0); setBotRefills(0); historyRef.current=[]; setRescueAvailable(false); setSkipHumanTurn(false); setCard(null); setMovesLeft(0); setRemoveLeft(0); setSelected(null); setWinner(null); setLastMove(null);
-    setNotice("New match. Your first card will be drawn automatically.");
+    setArrows([]); setNotice("New match. Your first card will be drawn automatically.");
   }
   return <section className="bot-mode">
     <div className="bot-heading"><div><span className="eyebrow">SOLO PRACTICE</span><h2>Play vs Bot</h2><p className="muted-note">You: {displayName} · Opponent: UnoChess Bot</p></div><button className="quiet-button" onClick={onExit}>Back to lobby</button></div>
     <div className="bot-layout"><div className="board-panel"><div className="panel-heading"><h2>Chessboard</h2><span className="turn-pill">{active === "human" ? "YOUR TURN" : "BOT TURN"} · {humanColor === "w" ? "WHITE" : "BLACK"} CONTROL</span></div>
-      <div className="board-frame"><div className="rank-labels">{[8,7,6,5,4,3,2,1].map(n => <span key={n}>{n}</span>)}</div><div className="chessboard">{Array.from({ length: 8 }, (_, displayRi) => Array.from({ length: 8 }, (_, displayCi) => {
+      <div className="board-frame"><div className="rank-labels">{[8,7,6,5,4,3,2,1].map(n => <span key={n}>{n}</span>)}</div><div className="chessboard" onContextMenu={event => event.preventDefault()}>{Array.from({ length: 8 }, (_, displayRi) => Array.from({ length: 8 }, (_, displayCi) => {
         const ri = humanColor === "b" ? 7 - displayRi : displayRi;
         const ci = humanColor === "b" ? 7 - displayCi : displayCi;
         const piece = board[ri][ci];
@@ -254,7 +255,7 @@ export default function BotGame({ displayName, onExit }) {
         const isTarget = targets.includes(square);
         const canRemove = removeMode && piece && piece.color === botColor && piece.type !== "k";
         const canDrag = piece && piece.color === humanColor && legalMoves.some(move => move.from === square);
-        return <button key={square} type="button" aria-label={`${square}${piece ? ` ${piece.color === "w" ? "white" : "black"} ${piece.type}` : ""}`} className={`square ${(ri+ci)%2 ? "dark" : "light"} ${selected === square ? "selected" : ""} ${isTarget ? "target" : ""} ${lastMove && (lastMove.from === square || lastMove.to === square) ? "last-move" : ""} ${canRemove ? "removable" : ""}`} onClick={() => chooseSquare(square)} onDragOver={event => { if (isTarget) event.preventDefault(); }} onDrop={event => onDrop(event, square)}>
+        return <button key={square} type="button" aria-label={`${square}${piece ? ` ${piece.color === "w" ? "white" : "black"} ${piece.type}` : ""}`} className={`square ${(ri+ci)%2 ? "dark" : "light"} ${selected === square ? "selected" : ""} ${isTarget ? "target" : ""} ${lastMove && (lastMove.from === square || lastMove.to === square) ? "last-move" : ""} ${canRemove ? "removable" : ""}`} onClick={() => chooseSquare(square)} onPointerDown={event => { if (event.button === 2) { event.preventDefault(); arrowStartRef.current = square; } }} onPointerUp={event => { if (arrowStartRef.current) { const from = arrowStartRef.current; arrowStartRef.current = null; if (from !== square) setArrows(current => current.some(a => a.from === from && a.to === square) ? current.filter(a => !(a.from === from && a.to === square)) : [...current.filter(a => !(a.from === from && a.to === square)), {from,to:square}]); } }} onDragOver={event => { if (isTarget) event.preventDefault(); }} onDrop={event => onDrop(event, square)}>
           {piece && <img className="piece-svg" src={`${import.meta.env.BASE_URL}pieces/${piece.color}${piece.type.toUpperCase()}.svg`} alt="" draggable={!!canDrag} onDragStart={event => onDragStart(event, square)} style={{pointerEvents:"auto"}} />}
           {isTarget && <span className={piece ? "legal-capture" : "target-dot"} />}
           {canRemove && <span className="remove-mark">×</span>}
@@ -262,7 +263,7 @@ export default function BotGame({ displayName, onExit }) {
           {displayRi === 7 && <span className="square-coord file">{"abcdefgh"[displayCi]}</span>}
         </button>;
       }))}</div></div>
-    </div><aside className="side-card bot-status"><span className="eyebrow">PLAYED CARD</span><div className={`drawn-card ${card?.color || ""} ${card?.type || ""}`}><span>{card?.name || (active === "bot" ? "BOT THINKING" : "CHOOSE A CARD")}</span><small>{card?.type === "number" ? `${movesLeft} move(s) left` : card?.type === "remove" ? `Remove ${removeLeft} piece(s), then move` : card?.type === "reverse" ? "Swap colors · no move" : `Draw pile · ${deckCount} left`}</small></div>
+    </div><aside className="side-card bot-status"><span className="eyebrow">PLAYED CARD</span><label className="setting-label" htmlFor="bot-elo">STOCKFISH ELO · {elo}</label><select id="bot-elo" className="setting-input" value={elo} onChange={event=>setElo(Number(event.target.value))}><option value="400">400 · Beginner</option><option value="800">800 · Easy</option><option value="1200">1200 · Casual</option><option value="1600">1600 · Intermediate</option><option value="2000">2000 · Advanced</option><option value="2400">2400 · Expert</option><option value="2800">2800 · Master</option><option value="3200">3200 · Maximum</option></select><p className="muted-note">Right-click and drag on the board to draw or erase arrows.</p><div className={`drawn-card ${card?.color || ""} ${card?.type || ""}`}><span>{card?.name || (active === "bot" ? "BOT THINKING" : "CHOOSE A CARD")}</span><small>{card?.type === "number" ? `${movesLeft} move(s) left` : card?.type === "remove" ? `Remove ${removeLeft} piece(s), then move` : card?.type === "reverse" ? "Swap colors · no move" : `Draw pile · ${deckCount} left`}</small></div>
       {active === "human" && !winner && <><span className="eyebrow hand-label">YOUR HAND · {hand.length} CARDS</span><div className="uno-hand">{hand.map(item => <button key={item.id} type="button" className={`uno-card ${item.color} ${item.type === "reverse" ? "wild" : ""}`} onClick={() => playCard(item)} disabled={!!card || thinking}><span className="card-corner">{item.name}</span><span className="card-oval">{item.name}</span><b>{item.type === "number" ? "CHESS MOVES" : item.type === "remove" ? "REMOVE 2" : "REVERSE"}</b></button>)}</div></>}<p className="muted-note">{winner ? winner === "human" ? "You won the match!" : winner === "bot" ? "The bot won this match." : "The match ended in a draw." : notice}</p>{removeMode && <p className="muted-note">Highlighted opposing pieces can be removed. Kings are protected.</p>}{winner && <>{rescueAvailable && <button className="primary-button" onClick={rescueCheckmate}>PLAY REVERSE · UNDO LAST 2</button>}<button className="primary-button" onClick={restart}>PLAY AGAIN</button></>}</aside></div>
   </section>;
 }
