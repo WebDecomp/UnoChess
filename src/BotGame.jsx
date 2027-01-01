@@ -36,6 +36,7 @@ function chooseBotMove(chess, color) {
 }
 export default function BotGame({ displayName, onExit }) {
   const deckRef = useRef(makeDeck());
+  const humanDrawnForTurn = useRef(false);
   const [deckCount, setDeckCount] = useState(48);
   const drawCard = () => {
     if (!deckRef.current.length) deckRef.current = makeDeck();
@@ -78,7 +79,9 @@ export default function BotGame({ displayName, onExit }) {
 
   // One mandatory card is drawn automatically whenever control passes to the human.
   useEffect(() => {
-    if (active !== "human" || card || winner) return;
+    if (active !== "human") { humanDrawnForTurn.current = false; return; }
+    if (card || winner || humanDrawnForTurn.current) return;
+    humanDrawnForTurn.current = true;
     const next = drawCard();
     setCard(next);
     setSelected(null);
@@ -197,7 +200,7 @@ export default function BotGame({ displayName, onExit }) {
     }
   }
   function restart() {
-    deckRef.current = makeDeck(); setDeckCount(48); setGame(new Chess()); setHumanColor("w"); setActive("human");
+    deckRef.current = makeDeck(); humanDrawnForTurn.current = false; setDeckCount(48); setGame(new Chess()); setHumanColor("w"); setActive("human");
     setCard(null); setMovesLeft(0); setRemoveLeft(0); setSelected(null); setWinner(null); setLastMove(null);
     setNotice("New match. Your first card will be drawn automatically.");
   }
