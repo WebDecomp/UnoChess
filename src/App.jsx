@@ -210,7 +210,7 @@ function App() {
       const row=Array.isArray(data)?data[0]:data;
       setRoom(row);setGameData(row.game_data);setGame(new Chess(row.game_data.fen));
       setSelected(null);setNotice(`${next.movesRemaining} move(s) remaining.`);
-    }catch(e){setNotice(e.message||"Could not save move.");setGame(new Chess(room.game_data.fen));}
+    }catch(e){resolvingCardId.current=null;setNotice(e.message||"Could not save move.");setGame(new Chess(room.game_data.fen));}
     finally{setBusy(false);}
   }
   async function removePiece(square){
