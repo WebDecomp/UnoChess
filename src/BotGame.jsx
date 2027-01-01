@@ -40,7 +40,7 @@ export default function BotGame({displayName,onExit}){
    let count=next.type==="remove"?1:next.moves;
    if(next.type==="remove"){
     const victims=current.board().flatMap((row,r)=>row.map((p,c)=>p&&p.color===humanColor&&p.type!=="k"?String.fromCharCode(97+c)+(8-r):null).filter(Boolean));
-    for(let i=0;i<Math.min(2,victims.length);i++)current.remove(victims[Math.floor(Math.random()*victims.length-i)]);
+    for(let i=0;i<Math.min(2,victims.length);i++){const index=Math.floor(Math.random()*victims.length);current.remove(victims[index]);victims.splice(index,1);}
    }
    for(let i=0;i<count;i++){const moved=randomMove(current,color);if(!moved)break;current=moved;if(current.isCheckmate())break;current=setSide(current,color);}
    if(current.isCheckmate()){setWinner("bot");setGame(current);setNotice("Checkmate. The bot wins.");return;}
