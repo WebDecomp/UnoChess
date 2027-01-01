@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Chess } from "chess.js";
-import Stockfish from "stockfish";
 
 const opposite = color => color === "w" ? "b" : "w";
 function makeDeck() {
@@ -85,7 +84,7 @@ export default function BotGame({ displayName, onExit }) {
     let engine;
     (async () => {
       try {
-        engine = await Stockfish();
+        engine = new Worker(`${import.meta.env.BASE_URL}stockfish/stockfish-19-lite-single.js`);
         if (!mounted) { engine?.terminate?.(); return; }
         engineRef.current = engine;
         engine.onmessage = event => {
@@ -213,7 +212,20 @@ export default function BotGame({ displayName, onExit }) {
       const count = next.type === "remove" ? 1 : next.moves;
       let completed = 0;
       for (let i = 0; i < count; i++) {
-        const moved = chooseBotMove(position, color);
+        const uciMove = await askStockfish(position, color);
+        let moved = null;
+        if (uciMove && /^[a-h][1-8][a-h][1-8][qrbn]?$/.test(uciMove)) {
+          const enginePosition = new Chess(position.fen());
+          try {
+            const applied = enginePosition.move({
+              from: uciMove.slice(0, 2),
+              to: uciMove.slice(2, 4),
+              promotion: uciMove[4] || "q"
+            });
+            if (applied) moved = enginePosition;
+          } catch { /* Fall back to a legal move if the engine response is unusable. */ }
+        }
+        if (!moved) moved = chooseBotMove(position, color);
         if (!moved) break;
         historyRef.current.push(position.fen());
         position = moved; completed++;
