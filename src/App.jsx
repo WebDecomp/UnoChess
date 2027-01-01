@@ -133,11 +133,17 @@ function App() {
     setBusy(true);
     try {
       const player=await ensureUser();
-      const {data,error}=await supabase.rpc("join_game_room",{p_invite_code:roomInput.trim().toUpperCase()});
-      if(error) throw error;
-      const row=Array.isArray(data)?data[0]:data;
-      if(!row) throw new Error("Room not found or already full.");
-      const {data:handRow,error:handError}=await supabase.from("game_hands").select("hand").eq("room_id",row.id) .eq("player_id",player.id).single();
+      const code=roomInput.trim().toUpperCase();
+      const {data:existing,error:lookupError}=await supabase.from("game_rooms").select("*").eq("invite_code",code).maybeSingle();
+      if(lookupError) throw lookupError;
+      let row=existing;
+      if(!row) {
+        const {data,error}=await supabase.rpc("join_game_room",{p_invite_code:code});
+        if(error) throw error;
+        row=Array.isArray(data)?data[0]:data;
+      }
+      if(!row) throw new Error("Room not found, already full, or this code does not belong to you.");
+      const {data:handRow,error:handError}=await supabase.from("game_hands").select("hand").eq("room_id",row.id).eq("player_id",player.id).single();
       if(handError) throw handError;
       setRoom(row);setGameData(row.game_data);setGame(new Chess(row.game_data.fen));setMyHand(handRow.hand || []);setRoomCode(row.invite_code);
       setNotice("Joined the match. White moves first.");
