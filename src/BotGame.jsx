@@ -152,11 +152,11 @@ export default function BotGame({ displayName, onExit }) {
         const moved = chooseBotMove(position, color);
         if (!moved) break;
         position = moved; completed++;
-        const end = getEndMessage(position);
+        const end = getEndMessage(position, humanColor);
         if (end) break;
         position = withTurn(position, color);
       }
-      const end = getEndMessage(position);
+      const end = getEndMessage(position, humanColor);
       setGame(position); setLastMove(null);
       if (end) {
         setWinner(end.includes("you win") ? "human" : end.includes("bot wins") ? "bot" : "draw");
