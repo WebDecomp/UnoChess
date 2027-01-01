@@ -6,10 +6,11 @@ import BotGame from "./BotGame.jsx";
 const uid = () => Math.random().toString(36).slice(2,8).toUpperCase();
 function makeDeck() {
   const deck=[];
-  for(let n=0;n<=9;n++) for(let i=0;i<4;i++) deck.push({id:uid(),name:String(n),type:"number",moves:n});
+  const colors=["red","blue","yellow","green"];
+  for(let n=0;n<=9;n++) for(let i=0;i<4;i++) deck.push({id:uid(),name:String(n),type:"number",moves:n,color:colors[i]});
   for(let i=0;i<4;i++) {
-    deck.push({id:uid(),name:"REMOVE 2",type:"remove",moves:1});
-    deck.push({id:uid(),name:"REVERSE",type:"reverse",moves:0});
+    deck.push({id:uid(),name:"REMOVE 2",type:"remove",moves:1,color:colors[i]});
+    deck.push({id:uid(),name:"REVERSE",type:"reverse",moves:0,color:colors[i]});
   }
   for(let i=deck.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[deck[i],deck[j]]=[deck[j],deck[i]];}
   return deck;
@@ -30,6 +31,7 @@ function App() {
   const [game,setGame]=useState(()=>new Chess());
   const [gameData,setGameData]=useState(null);
   const [myCard,setMyCard]=useState(null);
+  const [myHand,setMyHand]=useState([]);
   const [room,setRoom]=useState(null);
   const [user,setUser]=useState(null);
   const [selected,setSelected]=useState(null);
@@ -68,7 +70,7 @@ function App() {
         setSelected(null);setRemoved([]);
       })
       .on("postgres_changes",{event:"UPDATE",schema:"public",table:"game_hands",filter:`room_id=eq.${room.id}`},payload=>{
-        if(payload.new.player_id===user.id)setMyCard(payload.new.hand?.[0]||null);
+        if(payload.new.player_id===user.id)setMyHand(payload.new.hand||[]);
       }).subscribe(status=>setChannelStatus(status==="SUBSCRIBED"?"live":"connecting"));
     return ()=>{supabase.removeChannel(channel);setChannelStatus("offline");};
   },[room?.id,user?.id]);
@@ -87,7 +89,7 @@ function App() {
       const {data,error}=await supabase.rpc("create_game_room",{p_invite_code:code,p_game_data:initial.state,p_hand:initial.hand,p_deck:initial.deck});
       if(error)throw error;
       const row=Array.isArray(data)?data[0]:data;
-      setRoom(row);setGameData(row.game_data);setGame(new Chess(row.game_data.fen));setMyCard(initial.hand[0]);setRoomCode(code);
+      setRoom(row);setGameData(row.game_data);setGame(new Chess(row.game_data.fen));setMyHand(initial.hand);setMyCard(null);setRoomCode(code);
       setNotice("Room created. Share the code with your opponent.");
     }catch(e){setNotice(e.message||"Could not create room.");}finally{setBusy(false);}
   }
@@ -109,7 +111,7 @@ function App() {
       row=Array.isArray(named)?named[0]:named;
       const {data:handRow,error:handError}=await supabase.from("game_hands").select("hand").eq("room_id",row.id).eq("player_id",player.id).single();
       if(handError)throw handError;
-      setRoom(row);setGameData(row.game_data);setGame(new Chess(row.game_data.fen));setMyCard(handRow.hand?.[0]||null);setRoomCode(row.invite_code);
+      setRoom(row);setGameData(row.game_data);setGame(new Chess(row.game_data.fen));setMyHand(handRow.hand||[]);setMyCard(null);setRoomCode(row.invite_code);
       setNotice("Joined the match. White moves first.");
     }catch(e){setNotice(e.message||"Could not join room.");}finally{setBusy(false);}
   }
@@ -128,7 +130,7 @@ function App() {
         if(handError)throw handError;
         hand=handRow.hand||[];
       }
-      setRoom(row);setGameData(row.game_data);setGame(new Chess(row.game_data.fen));setMyCard(hand[0]||null);setRoomCode(row.invite_code);
+      setRoom(row);setGameData(row.game_data);setGame(new Chess(row.game_data.fen));setMyHand(hand||[]);setMyCard(null);setRoomCode(row.invite_code);
       setNotice(row.status==="waiting"?"Searching for an opponent…":"Match found! Good luck.");
     }catch(e){setNotice(e.message||"Could not find a random match.");}
     finally{setBusy(false);}
@@ -153,7 +155,7 @@ function App() {
     try{
       const {data,error}=await supabase.rpc("submit_game_turn",{
         p_room_id:room.id,p_expected_version:room.version,p_game_data:nextState,
-        p_next_turn:nextTurn,p_my_hand:[],p_opponent_draw_count:finished?0:1,p_draw_self:false,p_status:finished?"finished":"active"
+        p_next_turn:nextTurn,p_my_hand:myHand,p_opponent_draw_count:finished?0:1,p_draw_self:false,p_status:finished?"finished":"active"
       });
       if(error)throw error;
       const row=Array.isArray(data)?data[0]:data;
@@ -204,7 +206,7 @@ function App() {
     try{
       const {data,error}=await supabase.rpc("submit_game_turn",{
         p_room_id:room.id,p_expected_version:room.version,p_game_data:{...next,fen:nextGame.fen()},
-        p_next_turn:user.id,p_my_hand:[card],p_opponent_draw_count:0,p_draw_self:false,p_status:"active"
+        p_next_turn:user.id,p_my_hand:myHand,p_opponent_draw_count:0,p_draw_self:false,p_status:"active"
       });
       if(error)throw error;
       const row=Array.isArray(data)?data[0]:data;
@@ -266,9 +268,8 @@ function App() {
     }
   }
   function onSquare(square){
-    if(!room||!myTurn||busy||!card)return;
+    if(!room||!myTurn||busy||!card||!gameData.cardResolved)return;
     if(removeMode){removePiece(square);return;}
-    if(!gameData.cardResolved){resolveCard();return;}
     if(selected&&targets.includes(square)){playMove(square);return;}
     const piece=game.get(square);
     if(piece&&piece.color===myColor){setSelected(square);return;}
@@ -282,7 +283,8 @@ function App() {
     if(myTurn&&card&&gameData?.lastCardId===card.id&&!gameData.cardResolved&&!busy)resolveCard();
     // A newly drawn card is resolved automatically at the start of the player's turn.
   },[myTurn,card?.id,gameData?.lastCardId,gameData?.cardResolved,busy]);
-  function resetToLobby(){setRoom(null);setGameData(null);setMyCard(null);setSelected(null);setRemoved([]);setRoomCode("");setGame(new Chess());setNotice("Create a room or join a friend's room to start playing.");}
+  function selectHandCard(item){if(!myTurn||busy||myCard||!myHand.some(cardItem=>cardItem.id===item.id))return;setMyHand(current=>current.filter(cardItem=>cardItem.id!==item.id));setMyCard(item);setNotice(`Selected ${item.name}. Play its effect on the board.`);}
+  function resetToLobby(){setRoom(null);setGameData(null);setMyCard(null);setMyHand([]);setSelected(null);setRemoved([]);setRoomCode("");setGame(new Chess());setNotice("Create a room or join a friend's room to start playing.");}
   const copyCode=()=>{navigator.clipboard?.writeText(roomCode);setNotice(`Room code ${roomCode} copied.`);};
   const winnerText=room?.status==="finished"?(gameData?.winner===user?.id?"You won!":"You lost"):"";
   return <main className="app-shell">
@@ -293,8 +295,9 @@ function App() {
       <section className="game-layout"><div className="board-panel"><div className="panel-heading"><div><span className="eyebrow">LIVE MATCH</span><h2>Chessboard</h2></div><span className="turn-pill">{myColor==="w"?"WHITE":myColor==="b"?"BLACK":"SPECTATING"} CONTROL</span></div>
         <div className="board-frame"><div className="rank-labels">{[8,7,6,5,4,3,2,1].map(n=><span key={n}>{n}</span>)}</div><div className="chessboard">{board.map((row,ri)=>row.map((piece,ci)=>{const sq=`${"abcdefgh"[ci]}${8-ri}`,dark=(ri+ci)%2===1,target=targets.includes(sq),canRemove=removeMode&&piece&&piece.color===opponentColor&&piece.type!=="k";return <button key={sq} aria-label={sq} className={`square ${dark?"dark":"light"} ${selected===sq?"selected":""} ${target?"target":""}`} onClick={()=>onSquare(sq)} onDragOver={e=>{if(target)e.preventDefault();}} onDrop={e=>{e.preventDefault();const from=e.dataTransfer.getData("text/plain");if(from&&targets.includes(sq)){setSelected(from);playMove(sq,from);}}}>{piece&&<img className="piece-svg" src={`${import.meta.env.BASE_URL}pieces/${piece.color}${piece.type.toUpperCase()}.svg`} alt="" draggable={!!(myTurn&&card?.type!=="remove"&&piece.color===myColor&&game.moves({square:sq,verbose:true}).length)} onDragStart={e=>{const legal=game.moves({square:sq,verbose:true});if(!myTurn||busy||!card||removeMode||!legal.length){e.preventDefault();return;}setSelected(sq);e.dataTransfer.setData("text/plain",sq);e.dataTransfer.effectAllowed="move";}} />}{target&&!piece&&<span className="target-dot"/>}{target&&piece&&<span className="legal-capture"/>}{canRemove&&<span className="remove-mark">×</span>}{ci===0&&<span className="square-coord rank">{8-ri}</span>}{ri===7&&<span className="square-coord file">{"abcdefgh"[ci]}</span>}</button>}))}</div></div>
         <div className="board-footer"><span><b>White</b> · {gameData.whiteName|| (gameData.whitePlayerId===user?.id?displayName:"Opponent")}</span><span><b>Black</b> · {gameData.blackName|| (gameData.blackPlayerId===user?.id?displayName:"Opponent")}</span></div></div>
-        <aside className="side-column"><section className="side-card hand-card"><div className="panel-heading compact"><div><span className="eyebrow">YOUR TURN CARD</span><h2>Drawn card</h2></div><span className="deck-count">{myTurn?"ACTIVE":"WAIT"}</span></div>
-          {card?<div className={`drawn-card ${card.type}`}><span>{card.name}</span><small>{card.type==="number"?`${card.moves} chess move(s)`:card.type==="remove"?"Remove two pieces + one move":"Swap colors · no move"}</small></div>:<p className="muted-note">Waiting for your next random card.</p>}
+        <aside className="side-column"><section className="side-card hand-card"><div className="panel-heading compact"><div><span className="eyebrow">UNOCHESS HAND</span><h2>Your cards</h2></div><span className="deck-count">{myHand.length} CARDS</span></div>
+          {card?<div className={`drawn-card ${card.color||"blue"} ${card.type}`}><span>{card.name}</span><small>{card.type==="number"?`${card.moves} chess move(s)`:card.type==="remove"?"Remove two pieces + one move":"Swap colors · no move"}</small></div>:<p className="muted-note">{myTurn?"Choose a card below to play.":"Waiting for your turn."}</p>}
+          <div className="uno-hand">{myHand.map(item=><button key={item.id} type="button" className={`uno-card ${item.color||"blue"} ${item.type==="reverse"?"wild":""}`} onClick={()=>selectHandCard(item)} disabled={!myTurn||!!card||busy}><span className="card-corner">{item.name}</span><span className="card-oval">{item.name}</span><b>{item.type==="number"?"CHESS MOVES":item.type==="remove"?"REMOVE 2":"REVERSE"}</b></button>)}</div>
           <p className="muted-note">{removeMode?`Select ${gameData.removalCount} opposing piece(s), then make one chess move.`:card?.type==="number"?`${movesRemaining} move(s) remaining this turn.`:card?.type==="reverse"?"Colors swap automatically. No move this turn.":card?.type==="remove"?"Remove two opposing pieces, then make one chess move.":notice}</p>
         </section><section className="side-card top-card"><span className="eyebrow">TURN STATUS</span><h2>{winnerText|| (myTurn?"Your turn":room.status==="waiting"?"Waiting for opponent":"Opponent's turn")}</h2><p className="muted-note">{notice}</p></section></aside>
       </section></>}
