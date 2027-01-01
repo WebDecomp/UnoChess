@@ -90,9 +90,14 @@ function App() {
     setBusy(true);
     try{
       const player=await ensureUser(),code=roomInput.trim().toUpperCase();
-      const {data,error}=await supabase.rpc("join_game_room",{p_invite_code:code});
-      if(error)throw error;
-      const row=Array.isArray(data)?data[0]:data;
+      const {data:existing,error:lookupError}=await supabase.from("game_rooms").select("*").eq("invite_code",code).maybeSingle();
+      if(lookupError)throw lookupError;
+      let row=existing;
+      if(!row||(row.host_id!==player.id&&row.guest_id!==player.id)){
+        const {data,error}=await supabase.rpc("join_game_room",{p_invite_code:code});
+        if(error)throw error;
+        row=Array.isArray(data)?data[0]:data;
+      }
       if(!row)throw new Error("Room not found, already full, or this code does not belong to you.");
       const {data:handRow,error:handError}=await supabase.from("game_hands").select("hand").eq("room_id",row.id).eq("player_id",player.id).single();
       if(handError)throw handError;
@@ -136,8 +141,8 @@ function App() {
     const remaining=Math.max(0,(next.movesRemaining??0)-1);
     next.movesRemaining=remaining;
     addLog(next,`${myColor==="w"?"White":"Black"}: ${move.san} · ${remaining} move(s) left`);
-    const mate=nextGame.isCheckmate()||nextGame.isStalemate()||nextGame.isDraw();
-    if(mate){next.winner=user.id;await finishTurn(nextGame,next,true);return;}
+    const mate=nextGame.isCheckmate();
+    if(mate){next.discard=[...(next.discard||[]),card];next.currentCard=null;next.movesRemaining=0;next.winner=user.id;await finishTurn(nextGame,next,true);return;}
     if(remaining>0){
       const sameTurn=withTurn(nextGame,myColor,true);
       next.fen=sameTurn.fen();
