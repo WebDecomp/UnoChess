@@ -23,7 +23,7 @@ function freshState() {
   const hand = [];
   for (let i=0;i<7;i++) hand.push(deck.pop());
   let first = deck.pop();
-  while(first.color==="wild" || !/^\\d$/.test(first.name)) {
+  while(first.color==="wild" || !/^\d$/.test(first.name)) {
     deck.unshift(first);
     deck.sort(() => Math.random() - .5);
     first = deck.pop();
