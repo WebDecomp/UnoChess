@@ -12,10 +12,10 @@ function makeDeck() {
   for (let i = cards.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [cards[i], cards[j]] = [cards[j], cards[i]]; }
   return cards;
 }
-function withTurn(chess, color) {
+function withTurn(chess, color, clearEnPassant = true) {
   const fields = chess.fen().split(" ");
   fields[1] = color;
-  fields[3] = "-";
+  if (clearEnPassant) fields[3] = "-";
   return new Chess(fields.join(" "));
 }
 function getEndMessage(chess) {
@@ -71,7 +71,7 @@ export default function BotGame({ displayName, onExit }) {
       setGame(sameSide); setMovesLeft(remaining); setSelected(null);
       setNotice(`${remaining} move(s) remaining on your card.`);
     } else {
-      setGame(withTurn(position, botColor)); setCard(null); setMovesLeft(0); setRemoveLeft(0); setSelected(null);
+      setGame(withTurn(position, botColor, false)); setCard(null); setMovesLeft(0); setRemoveLeft(0); setSelected(null);
       setNotice("Your turn is over. The bot is drawing its card…"); setActive("bot");
     }
   }
